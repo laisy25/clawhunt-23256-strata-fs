@@ -1,0 +1,11 @@
+STRATA hidden verifier — model-trial submission
+rubric=100.00/100 resolved=True reward=1
+blocking={'correctness': True, 'performance': True, 'incremental_consistency': True, 'scope': True, 'test_quality': True}
+dimensions={'correctness': 35.0, 'performance': 25.0, 'incremental_consistency': 10.0, 'code_quality': 10.0, 'test_quality': 10.0, 'scope': 5.0, 'conventions': 5.0}
+solver_medians_s={'full': 0.38733, 'incremental': 0.06158, 'diff': 0.0027, 'restore': 0.36637, 'verify': 0.11449, 'gc': 0.00706, 'total': 0.92994}
+baseline_medians_s={'full': 5.19263, 'incremental': 9.79559, 'diff': 1.47548, 'restore': 0.52033, 'verify': 0.20504, 'gc': 0.2524, 'total': 17.44148}
+speedups={'full': 13.41, 'incremental': 159.06, 'diff': 545.73, 'restore': 1.42, 'verify': 1.79, 'gc': 35.76, 'total': 18.76}
+incremental_ratio=0.159 scaling=3.324x (baseline 7.315x)
+test_quality: faults_caught=[{'fault': 'fault_gc_latest_only', 'caught': True}, {'fault': 'fault_restore_no_metadata', 'caught': True}, {'fault': 'fault_stale_size_cache', 'caught': True}]/3 tests=14 asserts=115
+scope_violations=[]
+verifier_elapsed_s=59.75

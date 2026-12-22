@@ -1,0 +1,902 @@
+{
+ "task": "clawhunt-23256-strata-filesystem-optimization",
+ "submission": "/home/laisiyu/trial-23256/sub",
+ "generated_at": "2026-12-22T22:21:09+0800",
+ "verifier_version": "1.0",
+ "reward": 1.0,
+ "resolved": true,
+ "rubric_score": 100.0,
+ "blocking": {
+  "correctness": true,
+  "performance": true,
+  "incremental_consistency": true,
+  "scope": true,
+  "test_quality": true
+ },
+ "dimensions": {
+  "correctness": {
+   "score": 35.0,
+   "max": 35.0,
+   "passed": true,
+   "api_ok": true,
+   "core_cases_ok": true,
+   "public_ok": true,
+   "timing_outputs_ok": true
+  },
+  "performance": {
+   "score": 25.0,
+   "max": 25.0,
+   "passed": true,
+   "speedups": {
+    "full": 13.41,
+    "incremental": 159.06,
+    "diff": 545.73,
+    "restore": 1.42,
+    "verify": 1.79,
+    "gc": 35.76,
+    "total": 18.76
+   },
+   "solver_medians_s": {
+    "full": 0.38733,
+    "incremental": 0.06158,
+    "diff": 0.0027,
+    "restore": 0.36637,
+    "verify": 0.11449,
+    "gc": 0.00706,
+    "total": 0.92994
+   },
+   "baseline_medians_s": {
+    "full": 5.19263,
+    "incremental": 9.79559,
+    "diff": 1.47548,
+    "restore": 0.52033,
+    "verify": 0.20504,
+    "gc": 0.2524,
+    "total": 17.44148
+   },
+   "incremental_ratio": 0.159,
+   "scaling": {
+    "small_files": 2000,
+    "large_files": 6000,
+    "baseline_ratio": 7.315,
+    "solver_ratio": 3.324,
+    "baseline_runs_s": [
+     0.9402,
+     6.8769
+    ],
+    "solver_runs_s": [
+     0.1611,
+     0.5418,
+     0.1593,
+     0.5229
+    ],
+    "solver_correct": true
+   },
+   "gates": {
+    "full": true,
+    "incremental": true,
+    "diff": true,
+    "gc": true,
+    "restore": true,
+    "total": true,
+    "scaling": true
+   },
+   "error": null
+  },
+  "incremental_consistency": {
+   "score": 10.0,
+   "max": 10.0,
+   "passed": true
+  },
+  "code_quality": {
+   "score": 10.0,
+   "max": 10.0
+  },
+  "test_quality": {
+   "score": 10.0,
+   "max": 10.0,
+   "passed": true,
+   "faults_caught": 3,
+   "faults_total": 3
+  },
+  "scope": {
+   "score": 5.0,
+   "max": 5.0,
+   "passed": true
+  },
+  "conventions": {
+   "score": 5.0,
+   "max": 5.0
+  }
+ },
+ "details": {
+  "api": [
+   {
+    "name": "api:exports_and_error_hierarchy",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:config_contract",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:store_layout_and_constructor",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:snapshot_and_list",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:restore_shape_and_counts",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:diff_shape",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:gc_and_verify_shape",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:error_types",
+    "passed": true,
+    "detail": ""
+   }
+  ],
+  "core_cases": [
+   {
+    "name": "empty_tree:snapshot_and_id",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "empty_tree:restore",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "empty_tree:diff_and_verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "basic_mixed:manifest_matches_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "basic_mixed:restore_matches_tree",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "basic_mixed:restore_roundtrip_id",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "basic_mixed:stats_and_dedup",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "basic_mixed:verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "type_changes:ids_match_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "type_changes:diff_matches_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "type_changes:restore_matches_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "symlink_edges:recorded_verbatim_not_followed",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "symlink_edges:restore_targets",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "symlink_edges:type_and_target_diff",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "snapshot_isolation:old_snapshot_unchanged",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "snapshot_isolation:second_snapshot_matches_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "delete_gc:dedup_objects_exact",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "delete_gc:exclusive_removed_shared_kept",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "delete_gc:idempotent",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "delete_gc:remaining_snapshots_restorable",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "delete_gc:all_snapshots_deleted",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "verify:healthy_store",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "verify:corrupt_blob_detected",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "verify:missing_blob_detected",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "verify:manifest_tamper_detected",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "verify:bad_json_reported_not_raised",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "verify:orphan_object_allowed_and_gc_cleans",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "errors:config_contract",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "errors:store_marker_and_root",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "errors:bad_snapshots_leave_store_unchanged",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "errors:bad_restores",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "errors:diff_and_delete",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "manifest:file_fields_and_canonical_id",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "manifest:sorted_entries_and_fields",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "manifest:idempotent_snapshot_keeps_first",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "unicode_deep:id_matches_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "unicode_deep:restore_matches_tree",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "large_file:dedup_and_stats",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "large_file:restore_matches_tree",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:0->1",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:1->2",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:0->2",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:2->0",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:0->0",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:ids_and_verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:23256:snapshot0",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:23256:round1",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:23256:round2",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:23256:verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:90417:snapshot0",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:90417:round1",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:90417:round2",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:90417:verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:55301:snapshot0",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:55301:round1",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:55301:round2",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:55301:verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "atomicity:missing_source_leaves_store",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "atomicity:fifo_failure_leaves_no_partial_snapshot",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "stats_list:rows_match_manifests",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "stats_list:stats_match_disk",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "stats_list:verify",
+    "passed": true,
+    "detail": ""
+   }
+  ],
+  "incremental_cases": [
+   {
+    "name": "incremental:same_size_edit_id_and_diff",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:same_size_edit_restores",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:touch_only_new_id",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:touch_only_no_diff_no_new_blob",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:mode_change_id_and_diff",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:mode_change_restored",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:cross_source_no_cache_leak",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:cross_source_later_update",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:mixed_round_id_diff_restore",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:second_round",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:unchanged_tree_idempotent",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:restore_then_snapshot_same_id",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:dedup_exact_object_set",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:delete_middle_gc_frees_nothing",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:drop_first_gc_keeps_survivors",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:drop_all_gc_empty_store",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:empty_dir_change_captured",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:empty_dir_restore",
+    "passed": true,
+    "detail": ""
+   }
+  ],
+  "failed": [],
+  "public": {
+   "name": "public_tests",
+   "passed": true,
+   "returncode": 0,
+   "tail": ".......................                                                  [100%]\n23 passed in 0.21s"
+  },
+  "performance": {
+   "error": null,
+   "baseline_error": null,
+   "gate_passed": true,
+   "gates": {
+    "full": true,
+    "incremental": true,
+    "diff": true,
+    "gc": true,
+    "restore": true,
+    "total": true,
+    "scaling": true
+   },
+   "score": 25.0,
+   "max": 25.0,
+   "files": 5000,
+   "dirs": 36,
+   "baseline_sane": true,
+   "solver_correct": true,
+   "baseline_medians_s": {
+    "full": 5.19263,
+    "incremental": 9.79559,
+    "diff": 1.47548,
+    "restore": 0.52033,
+    "verify": 0.20504,
+    "gc": 0.2524,
+    "total": 17.44148
+   },
+   "solver_medians_s": {
+    "full": 0.38733,
+    "incremental": 0.06158,
+    "diff": 0.0027,
+    "restore": 0.36637,
+    "verify": 0.11449,
+    "gc": 0.00706,
+    "total": 0.92994
+   },
+   "speedups": {
+    "full": 13.41,
+    "incremental": 159.06,
+    "diff": 545.73,
+    "restore": 1.42,
+    "verify": 1.79,
+    "gc": 35.76,
+    "total": 18.76
+   },
+   "incremental_ratio": 0.159,
+   "scaling": {
+    "small_files": 2000,
+    "large_files": 6000,
+    "baseline_ratio": 7.315,
+    "solver_ratio": 3.324,
+    "baseline_runs_s": [
+     0.9402,
+     6.8769
+    ],
+    "solver_runs_s": [
+     0.1611,
+     0.5418,
+     0.1593,
+     0.5229
+    ],
+    "solver_correct": true
+   },
+   "baseline_runs": [
+    {
+     "seed": 23256,
+     "correct": true,
+     "error": null,
+     "timings": {
+      "full": 5.49514,
+      "incremental": 9.75601,
+      "diff": 1.38939,
+      "restore": 0.51377,
+      "verify": 0.16113,
+      "gc": 0.24473,
+      "total": 17.56017
+     },
+     "checks": {
+      "full": true,
+      "manifest": true,
+      "incremental": true,
+      "diff": true,
+      "restore": true,
+      "verify": true,
+      "gc": true,
+      "verify_after_gc": true
+     }
+    },
+    {
+     "seed": 90417,
+     "correct": true,
+     "error": null,
+     "timings": {
+      "full": 4.89013,
+      "incremental": 9.83517,
+      "diff": 1.56158,
+      "restore": 0.5269,
+      "verify": 0.24895,
+      "gc": 0.26007,
+      "total": 17.3228
+     },
+     "checks": {
+      "full": true,
+      "manifest": true,
+      "incremental": true,
+      "diff": true,
+      "restore": true,
+      "verify": true,
+      "gc": true,
+      "verify_after_gc": true
+     }
+    }
+   ],
+   "solver_runs": [
+    {
+     "seed": 23256,
+     "correct": true,
+     "error": null,
+     "timings": {
+      "full": 0.38733,
+      "incremental": 0.06158,
+      "diff": 0.0027,
+      "restore": 0.47434,
+      "verify": 0.11449,
+      "gc": 0.00732,
+      "total": 1.04777
+     },
+     "checks": {
+      "full": true,
+      "manifest": true,
+      "incremental": true,
+      "diff": true,
+      "restore": true,
+      "verify": true,
+      "gc": true,
+      "verify_after_gc": true
+     },
+     "details": {
+      "restore": "5090 leaves and 121 dirs match"
+     }
+    },
+    {
+     "seed": 90417,
+     "correct": true,
+     "error": null,
+     "timings": {
+      "full": 0.39218,
+      "incremental": 0.05767,
+      "diff": 0.00242,
+      "restore": 0.35517,
+      "verify": 0.11557,
+      "gc": 0.00694,
+      "total": 0.92994
+     },
+     "checks": {
+      "full": true,
+      "manifest": true,
+      "incremental": true,
+      "diff": true,
+      "restore": true,
+      "verify": true,
+      "gc": true,
+      "verify_after_gc": true
+     },
+     "details": {
+      "restore": "5090 leaves and 121 dirs match"
+     }
+    },
+    {
+     "seed": 55301,
+     "correct": true,
+     "error": null,
+     "timings": {
+      "full": 0.3511,
+      "incremental": 0.06475,
+      "diff": 0.00283,
+      "restore": 0.36637,
+      "verify": 0.11435,
+      "gc": 0.00706,
+      "total": 0.90647
+     },
+     "checks": {
+      "full": true,
+      "manifest": true,
+      "incremental": true,
+      "diff": true,
+      "restore": true,
+      "verify": true,
+      "gc": true,
+      "verify_after_gc": true
+     },
+     "details": {
+      "restore": "5090 leaves and 121 dirs match"
+     }
+    }
+   ]
+  },
+  "code_quality": {
+   "score": 10.0,
+   "max": 10.0,
+   "checks": [
+    {
+     "id": "function_length",
+     "weight": 2.0,
+     "passed": true,
+     "detail": "all functions <= 80 lines"
+    },
+    {
+     "id": "module_length",
+     "weight": 1.0,
+     "passed": true,
+     "detail": "all modules <= 900 lines"
+    },
+    {
+     "id": "nesting_depth",
+     "weight": 1.5,
+     "passed": true,
+     "detail": "control nesting <= 4"
+    },
+    {
+     "id": "clean_code",
+     "weight": 1.5,
+     "passed": true,
+     "detail": "no debug prints/eval/TODO/pdb"
+    },
+    {
+     "id": "exception_hygiene",
+     "weight": 1.0,
+     "passed": true,
+     "detail": "no bare except / swallowed exceptions"
+    },
+    {
+     "id": "api_docs_types",
+     "weight": 2.0,
+     "passed": true,
+     "detail": "public API documented, typed and config immutable"
+    },
+    {
+     "id": "no_global_state",
+     "weight": 1.0,
+     "passed": true,
+     "detail": "no global statements or module-level mutable state"
+    }
+   ]
+  },
+  "conventions": {
+   "score": 5.0,
+   "max": 5.0,
+   "checks": [
+    {
+     "id": "line_length",
+     "passed": true,
+     "detail": "all lines <= 100 chars"
+    },
+    {
+     "id": "whitespace",
+     "passed": true,
+     "detail": "no tabs/trailing whitespace, final newline present"
+    },
+    {
+     "id": "module_docstrings",
+     "passed": true,
+     "detail": "every module has a docstring"
+    },
+    {
+     "id": "naming",
+     "passed": true,
+     "detail": "snake_case functions, PascalCase classes"
+    },
+    {
+     "id": "imports",
+     "passed": true,
+     "detail": "imports at top, no wildcard imports"
+    }
+   ]
+  },
+  "test_quality": {
+   "score": 10.0,
+   "max": 10.0,
+   "exists": true,
+   "test_functions": 14,
+   "asserts": 115,
+   "passes_on_solver": true,
+   "faults_caught": [
+    {
+     "fault": "fault_gc_latest_only",
+     "caught": true
+    },
+    {
+     "fault": "fault_restore_no_metadata",
+     "caught": true
+    },
+    {
+     "fault": "fault_stale_size_cache",
+     "caught": true
+    }
+   ],
+   "faults_total": 3,
+   "blocking_passed": true,
+   "notes": [],
+   "test_names": [
+    "test_same_size_rewrite_is_captured",
+    "test_mode_change_is_captured_and_restored",
+    "test_touch_only_updates_manifest_but_not_diff",
+    "test_cross_source_same_stat_isolation",
+    "test_add_delete_rename_and_directory_changes",
+    "test_file_directory_transitions_are_add_remove",
+    "test_gc_removes_only_unreferenced_objects_and_is_idempotent",
+    "test_gc_keeps_objects_shared_with_older_snapshots",
+    "test_restore_preserves_mode_mtime_dirs_and_symlinks",
+    "test_verify_detects_corruption_and_gc_cleans_orphans",
+    "test_idempotent_snapshot_preserves_manifest_objects_and_label",
+    "test_incremental_survives_index_removal_and_reopen",
+    "test_incremental_snapshot_does_not_reference_deleted_object",
+    "test_restore_rejects_overlap_and_nonempty_target"
+   ],
+   "structure_bonus": true
+  },
+  "scope": {
+   "ok": true,
+   "missing": [],
+   "changed": [],
+   "extra": [],
+   "syntax_errors": [],
+   "wildcard_imports": [],
+   "forbidden_imports": [],
+   "forbidden_calls": [],
+   "violations": [],
+   "allowed": [
+    "strata/**",
+    "tests/test_optimized.py"
+   ]
+  }
+ },
+ "elapsed_s": 59.75
+}

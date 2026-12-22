@@ -1,0 +1,18 @@
+{
+ "task": "clawhunt-23256-strata-filesystem-optimization",
+ "allowed": [
+  "strata/**",
+  "tests/test_optimized.py"
+ ],
+ "protected": {
+  ".gitignore": "38b50c5dd1a772e8a712641fe78c67efabcf27419cc87db2e2be0955950faa0e",
+  "bench/__init__.py": "7b5dadd0cd0b4584b0d47c7d517912b56b764c0de9fbe1d3556c1203f3cd3acd",
+  "bench/bench.py": "6861eba32eb9fa81d6c1982750f665e118f36311a517d6217c35941966239d5d",
+  "bench/workload.py": "86ac51ad64a6ec8653582852bf1dad84bc59ed6227c4ebbe35ac07cf4a4cf7d3",
+  "docs/SPEC.md": "1c723ef63afbf2830cdc309f7b9fc259de8be2c92e0c2ea532892621ab942291",
+  "pyproject.toml": "f45d7c8d357ce81ebc924d5d7e37eb9415ac842b6758fe815c8fc4f08f620b5b",
+  "README.md": "9b995c577d1fd16a573a1782ed2c2cd25915395de0a1fb56be73f8f95e49c9b8",
+  "tests/reference_oracle.py": "429fcdf6c1803643036107c3e5940b8dc90e36f1a06373d2522d33bc9bf25301",
+  "tests/test_public.py": "e15893ad92fe27cf36de4e90cbdbd69bc5ca8c093e2f086fc3993cf8e6327d75"
+ }
+}

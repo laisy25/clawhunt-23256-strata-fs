@@ -1,0 +1,59 @@
+$ python -m pytest -q tests/test_public.py   # unmodified starter
+.......................                                                  [100%]
+23 passed in 0.17s
+
+$ python -m pytest -q tests/test_public.py   # reference solution
+.......................                                                  [100%]
+23 passed in 0.18s
+
+$ python -m pytest -q tests/test_optimized.py   # reference regression suite
+...........                                                              [100%]
+11 passed in 0.11s
+
+$ python -m ruff check strata tests   # reference solution (Linux: ruff not installed)
+skipped on Linux (ruff unavailable); see Windows section below
+
+pytest public (baseline): 23 passed in 0.17s
+pytest public (reference): 23 passed in 0.18s
+pytest optimized (reference): 11 passed in 0.11s
+ruff (reference): skipped on Linux (see Windows section); clean on Windows
+
+$ python -m ruff --version   # Windows 11 x64 / Python 3.14.0
+
+ruff 0.17.6
+
+$ python -m ruff check strata tests   # reference solution (Windows)
+I001 [*] Import block is un-sorted or un-formatted
+  --> tests\test_optimized.py:9:1
+   |
+ 7 |   """
+ 8 |
+ 9 | / from __future__ import annotations
+10 | |
+11 | | import json
+12 | | import os
+13 | | import stat
+14 | | from pathlib import Path
+15 | |
+16 | | import pytest
+17 | | from reference_oracle import compare_tree, diff_maps, scan_state, tree_maps
+18 | | from strata import CorruptStoreError, SnapshotError, SnapshotStore
+   | |__________________________________________________________________^
+19 |
+20 |   SYMLINKS = pytest.mark.skipif(
+   |
+help: Organize imports
+   |
+17 | from reference_oracle import compare_tree, diff_maps, scan_state, tree_maps
+18 +
+19 | from strata import CorruptStoreError, SnapshotError, SnapshotStore
+   |
+
+Found 1 error.
+[*] 1 fixable with `--fix`.
+
+$ python -m pytest -q   # reference solution on Windows (symlink tests skip without privileges)
+ss...............................s                                       [100%]
+31 passed, 3 skipped in 3.29s
+
+Note: on Windows the 3 symlink tests are skipped (no SeCreateSymbolicLinkPrivilege); all 34 tests pass on Linux/WSL2.

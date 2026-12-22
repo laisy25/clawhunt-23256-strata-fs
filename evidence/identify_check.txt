@@ -1,0 +1,17 @@
+$ python identify.py --check --deliveries <deliveries dir>   # Windows 11 / Python 3.14.0
+sibling deliveries compared: 55
+sibling files hashed: 38028
+identical-content matches: 12 (substantive: 0)
+  [boilerplate] clawhunt-22800/pytest.ini == pytest.ini
+  [boilerplate] clawhunt-23100/pytest.ini == pytest.ini
+  [boilerplate] clawhunt-23220/.gitattributes == .gitattributes
+  [boilerplate] clawhunt-23220/.gitignore == .gitignore
+  [boilerplate] clawhunt-23220/pytest.ini == pytest.ini
+  [boilerplate] clawhunt-23240/.gitattributes == .gitattributes
+  [boilerplate] clawhunt-23240/.gitignore == .gitignore
+  [boilerplate] clawhunt-23240/harbor/environment/workspace/.gitignore == .gitignore
+  [boilerplate] clawhunt-23240/pytest.ini == pytest.ini
+  [boilerplate] clawhunt-23266/.gitattributes == .gitattributes
+  [boilerplate] clawhunt-23266/.gitignore == .gitignore
+  [boilerplate] clawhunt-23266/pytest.ini == pytest.ini
+RESULT: no substantive overlap with sibling deliveries (task content is original)

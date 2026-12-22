@@ -1,0 +1,5 @@
+rubric=45.00/100 resolved=False reward=0 | correctness=False performance=True incremental=False scope=True test_quality=False
+failed checks: 6 (first: delete_gc:exclusive_removed_shared_kept — gc report: expected {'removed_blobs': 1, 'freed_bytes': 4, 'kept_blobs': 4}, got {'removed_blobs': 2, 'freed_bytes': 8, 'kept_blobs': 3})
+speedups={'full': 8.55, 'incremental': 81.9, 'diff': 24.49, 'restore': 1.01, 'verify': 1.11, 'gc': 7.53, 'total': 11.6} solver_total=1.32072s baseline_total=15.32323s
+scaling=2.81x (baseline 7.667x) incremental/full=0.196
+quality=10.0/10 conventions=5.0/5 test_quality=0.0/10 faults_caught=0/0

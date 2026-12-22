@@ -1,0 +1,33 @@
+MODEL TRIAL PROVENANCE — ClawHunt #23256 STRATA
+
+trial model id (runtime): deepseek-v4.1-flash-agent (fresh DSH subagent; single run, no retries)
+harness: DeepSeek Harness, subagent 'strata-trial' under bid-23256, launched 2026-12-22 ~22:05 +08:00
+trial report timestamps: start 2026-12-22 22:06:31 +08:00, end 2026-12-22 22:20 +08:00 (~14 min)
+trial workspace: C:/Users/36315/Documents/deepseek-harness/default-workspace/tmp/model-trial-23256/workspace
+  (= harbor/environment/workspace starter copy + instruction.md; no reference/verifier files copied in)
+trial environment: Windows 11 x64, Python 3.14.0, pytest 9.2.0, ruff 0.17.6
+trial instruction: harbor/instruction.md (sha256 8804c4e1ddee9172a80c899dd0f41e3203450af771a04f004884b0bddc946339)
+
+isolation: the solver was instructed to read/write only inside the trial directory and not to inspect
+deliveries/, clawhunt-mcp/ or state/. The harness does not enforce a filesystem sandbox for subagents,
+so this is prompt-level isolation. The solver's report states it never read the reference solution or the
+verifier; its implementation is structurally independent (adds strata/cache.py and index/sources.json,
+iterative scandir scan, fast canonical serializer, merge-based diff, manifest stat cache).
+
+scoring: the submission was scored by harbor/tests/verifier/run_verifier.py inside WSL2 Ubuntu
+(Linux 6.6, ext4, Python 3.12.3) in a fresh copy; baseline and solver were timed in the same run.
+scoring wall clock: 2026-12-22 ~22:21-22:22 +08:00; verifier elapsed 59.75 s.
+score: rubric=100.00 resolved=True reward=1
+
+SHA-256 of trial artifacts:
+  report.md                 028b4965cadf5641ad928304a25769e14270ec5c9aedf2e028e463285bd9cbe0
+  submission/trial.diff     4bee1ad8dec2bbba67b896a6e68954d509a411c0c6d35777b16277bec612f264
+  verifier_result.json      2214af8e33f240af29412e2ee635a8217786691f4196c937f7f669f790f68f62
+  submission/test_optimized.py 488be08121c62fddc66ca9b3009e7495924a233d8ca5093f7f23757015613f4e
+  submission/strata/__init__.py  0cafa087a6bfaed6af1ffb2794841bee70560b13c15e9d8147efc45413b41e3d
+  submission/strata/cache.py     b1badc6ea704f2366004463dc1b606a83e6121881d9211d4bef06884d0195019
+  submission/strata/config.py    cf367e983a2d075a573d0b06f5c15ab91d00af9d28f2327e6981d75303c916c5
+  submission/strata/errors.py    0a9b83315d173b0184cb318358256472a94230dc3c805bd4ef8da6457e2e9690
+  submission/strata/manifest.py  c292754cb1a5e245a16cb11a070522df9ded4f2486588a6f9c08bcad50609937
+  submission/strata/store.py     e8c6085fa85c0cf4e7a2218c1d3a05f336a0335cf27716a94a79f4cf07575160
+  submission/strata/tree.py      ada3d0e772e4f0069276832620f44ab868b34964bd99554590dcfd26a448a2a1

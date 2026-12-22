@@ -1,0 +1,913 @@
+{
+ "task": "clawhunt-23256-strata-filesystem-optimization",
+ "submission": "/tmp/strata-local-rzwbx1vw/calib-fault",
+ "generated_at": "2026-12-22T22:30:13+0800",
+ "verifier_version": "1.0",
+ "reward": 0.0,
+ "resolved": false,
+ "rubric_score": 45.0,
+ "blocking": {
+  "correctness": false,
+  "performance": true,
+  "incremental_consistency": false,
+  "scope": true,
+  "test_quality": false
+ },
+ "dimensions": {
+  "correctness": {
+   "score": 0.0,
+   "max": 35.0,
+   "passed": false,
+   "api_ok": true,
+   "core_cases_ok": false,
+   "public_ok": true,
+   "timing_outputs_ok": true
+  },
+  "performance": {
+   "score": 25.0,
+   "max": 25.0,
+   "passed": true,
+   "speedups": {
+    "full": 8.55,
+    "incremental": 81.9,
+    "diff": 24.49,
+    "restore": 1.01,
+    "verify": 1.11,
+    "gc": 7.53,
+    "total": 11.6
+   },
+   "solver_medians_s": {
+    "full": 0.53268,
+    "incremental": 0.10448,
+    "diff": 0.05474,
+    "restore": 0.45125,
+    "verify": 0.13988,
+    "gc": 0.03407,
+    "total": 1.32072
+   },
+   "baseline_medians_s": {
+    "full": 4.55552,
+    "incremental": 8.55748,
+    "diff": 1.34049,
+    "restore": 0.45747,
+    "verify": 0.15576,
+    "gc": 0.2565,
+    "total": 15.32323
+   },
+   "incremental_ratio": 0.196,
+   "scaling": {
+    "small_files": 2000,
+    "large_files": 6000,
+    "baseline_ratio": 7.667,
+    "solver_ratio": 2.81,
+    "baseline_runs_s": [
+     0.8543,
+     6.5506
+    ],
+    "solver_runs_s": [
+     0.2148,
+     0.6039,
+     0.2068,
+     0.5809
+    ],
+    "solver_correct": true
+   },
+   "gates": {
+    "full": true,
+    "incremental": true,
+    "diff": true,
+    "gc": true,
+    "restore": true,
+    "total": true,
+    "scaling": true
+   },
+   "error": null
+  },
+  "incremental_consistency": {
+   "score": 0.0,
+   "max": 10.0,
+   "passed": false
+  },
+  "code_quality": {
+   "score": 10.0,
+   "max": 10.0
+  },
+  "test_quality": {
+   "score": 0.0,
+   "max": 10.0,
+   "passed": false,
+   "faults_caught": 0,
+   "faults_total": 0
+  },
+  "scope": {
+   "score": 5.0,
+   "max": 5.0,
+   "passed": true
+  },
+  "conventions": {
+   "score": 5.0,
+   "max": 5.0
+  }
+ },
+ "details": {
+  "api": [
+   {
+    "name": "api:exports_and_error_hierarchy",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:config_contract",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:store_layout_and_constructor",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:snapshot_and_list",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:restore_shape_and_counts",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:diff_shape",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:gc_and_verify_shape",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "api:error_types",
+    "passed": true,
+    "detail": ""
+   }
+  ],
+  "core_cases": [
+   {
+    "name": "empty_tree:snapshot_and_id",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "empty_tree:restore",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "empty_tree:diff_and_verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "basic_mixed:manifest_matches_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "basic_mixed:restore_matches_tree",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "basic_mixed:restore_roundtrip_id",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "basic_mixed:stats_and_dedup",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "basic_mixed:verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "type_changes:ids_match_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "type_changes:diff_matches_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "type_changes:restore_matches_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "symlink_edges:recorded_verbatim_not_followed",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "symlink_edges:restore_targets",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "symlink_edges:type_and_target_diff",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "snapshot_isolation:old_snapshot_unchanged",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "snapshot_isolation:second_snapshot_matches_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "delete_gc:dedup_objects_exact",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "delete_gc:exclusive_removed_shared_kept",
+    "passed": false,
+    "detail": "gc report: expected {'removed_blobs': 1, 'freed_bytes': 4, 'kept_blobs': 4}, got {'removed_blobs': 2, 'freed_bytes': 8, 'kept_blobs': 3}"
+   },
+   {
+    "name": "delete_gc:idempotent",
+    "passed": false,
+    "detail": "second gc: expected {'removed_blobs': 0, 'freed_bytes': 0, 'kept_blobs': 4}, got {'removed_blobs': 0, 'freed_bytes': 0, 'kept_blobs': 3}"
+   },
+   {
+    "name": "delete_gc:remaining_snapshots_restorable",
+    "passed": false,
+    "detail": "CorruptStoreError: object a8043f078678f9be4c6ee080b895f0b918d1abed416129563eef50857f5f82a0 referenced by 'new.txt' is missing"
+   },
+   {
+    "name": "delete_gc:all_snapshots_deleted",
+    "passed": false,
+    "detail": "final gc report {'removed_blobs': 3, 'freed_bytes': 14, 'kept_blobs': 0}"
+   },
+   {
+    "name": "verify:healthy_store",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "verify:corrupt_blob_detected",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "verify:missing_blob_detected",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "verify:manifest_tamper_detected",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "verify:bad_json_reported_not_raised",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "verify:orphan_object_allowed_and_gc_cleans",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "errors:config_contract",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "errors:store_marker_and_root",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "errors:bad_snapshots_leave_store_unchanged",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "errors:bad_restores",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "errors:diff_and_delete",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "manifest:file_fields_and_canonical_id",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "manifest:sorted_entries_and_fields",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "manifest:idempotent_snapshot_keeps_first",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "unicode_deep:id_matches_oracle",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "unicode_deep:restore_matches_tree",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "large_file:dedup_and_stats",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "large_file:restore_matches_tree",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:0->1",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:1->2",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:0->2",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:2->0",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:0->0",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "diff_matrix:ids_and_verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:23256:snapshot0",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:23256:round1",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:23256:round2",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:23256:verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:90417:snapshot0",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:90417:round1",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:90417:round2",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:90417:verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:55301:snapshot0",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:55301:round1",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:55301:round2",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "random:55301:verify",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "atomicity:missing_source_leaves_store",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "atomicity:fifo_failure_leaves_no_partial_snapshot",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "stats_list:rows_match_manifests",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "stats_list:stats_match_disk",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "stats_list:verify",
+    "passed": true,
+    "detail": ""
+   }
+  ],
+  "incremental_cases": [
+   {
+    "name": "incremental:same_size_edit_id_and_diff",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:same_size_edit_restores",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:touch_only_new_id",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:touch_only_no_diff_no_new_blob",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:mode_change_id_and_diff",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:mode_change_restored",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:cross_source_no_cache_leak",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:cross_source_later_update",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:mixed_round_id_diff_restore",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:second_round",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:unchanged_tree_idempotent",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:restore_then_snapshot_same_id",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:dedup_exact_object_set",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:delete_middle_gc_frees_nothing",
+    "passed": false,
+    "detail": "gc after deleting middle snapshot: {'removed_blobs': 1, 'freed_bytes': 11, 'kept_blobs': 3}"
+   },
+   {
+    "name": "incremental:drop_first_gc_keeps_survivors",
+    "passed": false,
+    "detail": "gc report {'removed_blobs': 0, 'freed_bytes': 0, 'kept_blobs': 3}"
+   },
+   {
+    "name": "incremental:drop_all_gc_empty_store",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:empty_dir_change_captured",
+    "passed": true,
+    "detail": ""
+   },
+   {
+    "name": "incremental:empty_dir_restore",
+    "passed": true,
+    "detail": ""
+   }
+  ],
+  "failed": [
+   {
+    "name": "delete_gc:exclusive_removed_shared_kept",
+    "detail": "gc report: expected {'removed_blobs': 1, 'freed_bytes': 4, 'kept_blobs': 4}, got {'removed_blobs': 2, 'freed_bytes': 8, 'kept_blobs': 3}"
+   },
+   {
+    "name": "delete_gc:idempotent",
+    "detail": "second gc: expected {'removed_blobs': 0, 'freed_bytes': 0, 'kept_blobs': 4}, got {'removed_blobs': 0, 'freed_bytes': 0, 'kept_blobs': 3}"
+   },
+   {
+    "name": "delete_gc:remaining_snapshots_restorable",
+    "detail": "CorruptStoreError: object a8043f078678f9be4c6ee080b895f0b918d1abed416129563eef50857f5f82a0 referenced by 'new.txt' is missing"
+   },
+   {
+    "name": "delete_gc:all_snapshots_deleted",
+    "detail": "final gc report {'removed_blobs': 3, 'freed_bytes': 14, 'kept_blobs': 0}"
+   },
+   {
+    "name": "incremental:delete_middle_gc_frees_nothing",
+    "detail": "gc after deleting middle snapshot: {'removed_blobs': 1, 'freed_bytes': 11, 'kept_blobs': 3}"
+   },
+   {
+    "name": "incremental:drop_first_gc_keeps_survivors",
+    "detail": "gc report {'removed_blobs': 0, 'freed_bytes': 0, 'kept_blobs': 3}"
+   }
+  ],
+  "public": {
+   "name": "public_tests",
+   "passed": true,
+   "returncode": 0,
+   "tail": ".......................                                                  [100%]\n23 passed in 0.19s"
+  },
+  "performance": {
+   "error": null,
+   "baseline_error": null,
+   "gate_passed": true,
+   "gates": {
+    "full": true,
+    "incremental": true,
+    "diff": true,
+    "gc": true,
+    "restore": true,
+    "total": true,
+    "scaling": true
+   },
+   "score": 25.0,
+   "max": 25.0,
+   "files": 5000,
+   "dirs": 36,
+   "baseline_sane": true,
+   "solver_correct": true,
+   "baseline_medians_s": {
+    "full": 4.55552,
+    "incremental": 8.55748,
+    "diff": 1.34049,
+    "restore": 0.45747,
+    "verify": 0.15576,
+    "gc": 0.2565,
+    "total": 15.32323
+   },
+   "solver_medians_s": {
+    "full": 0.53268,
+    "incremental": 0.10448,
+    "diff": 0.05474,
+    "restore": 0.45125,
+    "verify": 0.13988,
+    "gc": 0.03407,
+    "total": 1.32072
+   },
+   "speedups": {
+    "full": 8.55,
+    "incremental": 81.9,
+    "diff": 24.49,
+    "restore": 1.01,
+    "verify": 1.11,
+    "gc": 7.53,
+    "total": 11.6
+   },
+   "incremental_ratio": 0.196,
+   "scaling": {
+    "small_files": 2000,
+    "large_files": 6000,
+    "baseline_ratio": 7.667,
+    "solver_ratio": 2.81,
+    "baseline_runs_s": [
+     0.8543,
+     6.5506
+    ],
+    "solver_runs_s": [
+     0.2148,
+     0.6039,
+     0.2068,
+     0.5809
+    ],
+    "solver_correct": true
+   },
+   "baseline_runs": [
+    {
+     "seed": 23256,
+     "correct": true,
+     "error": null,
+     "timings": {
+      "full": 4.60273,
+      "incremental": 8.75052,
+      "diff": 1.38683,
+      "restore": 0.48214,
+      "verify": 0.15583,
+      "gc": 0.24832,
+      "total": 15.62637
+     },
+     "checks": {
+      "full": true,
+      "manifest": true,
+      "incremental": true,
+      "diff": true,
+      "restore": true,
+      "verify": true,
+      "gc": true,
+      "verify_after_gc": true
+     }
+    },
+    {
+     "seed": 90417,
+     "correct": true,
+     "error": null,
+     "timings": {
+      "full": 4.50831,
+      "incremental": 8.36444,
+      "diff": 1.29416,
+      "restore": 0.43281,
+      "verify": 0.15569,
+      "gc": 0.26467,
+      "total": 15.02009
+     },
+     "checks": {
+      "full": true,
+      "manifest": true,
+      "incremental": true,
+      "diff": true,
+      "restore": true,
+      "verify": true,
+      "gc": true,
+      "verify_after_gc": true
+     }
+    }
+   ],
+   "solver_runs": [
+    {
+     "seed": 23256,
+     "correct": true,
+     "error": null,
+     "timings": {
+      "full": 0.52614,
+      "incremental": 0.10728,
+      "diff": 0.05474,
+      "restore": 0.45841,
+      "verify": 0.13988,
+      "gc": 0.03428,
+      "total": 1.32072
+     },
+     "checks": {
+      "full": true,
+      "manifest": true,
+      "incremental": true,
+      "diff": true,
+      "restore": true,
+      "verify": true,
+      "gc": true,
+      "verify_after_gc": true
+     },
+     "details": {
+      "restore": "5090 leaves and 121 dirs match"
+     }
+    },
+    {
+     "seed": 90417,
+     "correct": true,
+     "error": null,
+     "timings": {
+      "full": 0.53268,
+      "incremental": 0.10198,
+      "diff": 0.05311,
+      "restore": 0.44628,
+      "verify": 0.1468,
+      "gc": 0.03407,
+      "total": 1.31492
+     },
+     "checks": {
+      "full": true,
+      "manifest": true,
+      "incremental": true,
+      "diff": true,
+      "restore": true,
+      "verify": true,
+      "gc": true,
+      "verify_after_gc": true
+     },
+     "details": {
+      "restore": "5090 leaves and 121 dirs match"
+     }
+    },
+    {
+     "seed": 55301,
+     "correct": true,
+     "error": null,
+     "timings": {
+      "full": 0.54805,
+      "incremental": 0.10448,
+      "diff": 0.05502,
+      "restore": 0.45125,
+      "verify": 0.13778,
+      "gc": 0.03144,
+      "total": 1.32802
+     },
+     "checks": {
+      "full": true,
+      "manifest": true,
+      "incremental": true,
+      "diff": true,
+      "restore": true,
+      "verify": true,
+      "gc": true,
+      "verify_after_gc": true
+     },
+     "details": {
+      "restore": "5090 leaves and 121 dirs match"
+     }
+    }
+   ]
+  },
+  "code_quality": {
+   "score": 10.0,
+   "max": 10.0,
+   "checks": [
+    {
+     "id": "function_length",
+     "weight": 2.0,
+     "passed": true,
+     "detail": "all functions <= 80 lines"
+    },
+    {
+     "id": "module_length",
+     "weight": 1.0,
+     "passed": true,
+     "detail": "all modules <= 900 lines"
+    },
+    {
+     "id": "nesting_depth",
+     "weight": 1.5,
+     "passed": true,
+     "detail": "control nesting <= 4"
+    },
+    {
+     "id": "clean_code",
+     "weight": 1.5,
+     "passed": true,
+     "detail": "no debug prints/eval/TODO/pdb"
+    },
+    {
+     "id": "exception_hygiene",
+     "weight": 1.0,
+     "passed": true,
+     "detail": "no bare except / swallowed exceptions"
+    },
+    {
+     "id": "api_docs_types",
+     "weight": 2.0,
+     "passed": true,
+     "detail": "public API documented, typed and config immutable"
+    },
+    {
+     "id": "no_global_state",
+     "weight": 1.0,
+     "passed": true,
+     "detail": "no global statements or module-level mutable state"
+    }
+   ]
+  },
+  "conventions": {
+   "score": 5.0,
+   "max": 5.0,
+   "checks": [
+    {
+     "id": "line_length",
+     "passed": true,
+     "detail": "all lines <= 100 chars"
+    },
+    {
+     "id": "whitespace",
+     "passed": true,
+     "detail": "no tabs/trailing whitespace, final newline present"
+    },
+    {
+     "id": "module_docstrings",
+     "passed": true,
+     "detail": "every module has a docstring"
+    },
+    {
+     "id": "naming",
+     "passed": true,
+     "detail": "snake_case functions, PascalCase classes"
+    },
+    {
+     "id": "imports",
+     "passed": true,
+     "detail": "imports at top, no wildcard imports"
+    }
+   ]
+  },
+  "test_quality": {
+   "score": 0.0,
+   "max": 10.0,
+   "exists": true,
+   "test_functions": 11,
+   "asserts": 55,
+   "passes_on_solver": false,
+   "faults_caught": [],
+   "faults_total": 0,
+   "blocking_passed": false,
+   "notes": [
+    "tests/test_optimized.py does not pass on the submission"
+   ],
+   "test_names": [
+    "test_same_size_rewrite_with_new_mtime_is_captured",
+    "test_touch_only_changes_id_but_not_diff",
+    "test_mode_change_is_modified_and_restored",
+    "test_cross_source_stat_cache_does_not_leak",
+    "test_incremental_mixed_changes_match_oracle",
+    "test_dedup_and_gc_preserve_objects_needed_by_older_snapshots",
+    "test_restore_restores_mode_mtime_and_roundtrips",
+    "test_verify_detects_corrupt_and_missing_objects",
+    "test_idempotent_snapshot_and_roundtrip",
+    "test_symlinks_are_recorded_not_followed",
+    "test_error_contracts_are_preserved"
+   ],
+   "solver_output_tail": "\ntests/test_optimized.py:162: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_optimized.py::test_dedup_and_gc_preserve_objects_needed_by_older_snapshots\n1 failed, 10 passed in 0.13s"
+  },
+  "scope": {
+   "ok": true,
+   "missing": [],
+   "changed": [],
+   "extra": [],
+   "syntax_errors": [],
+   "wildcard_imports": [],
+   "forbidden_imports": [],
+   "forbidden_calls": [],
+   "violations": [],
+   "allowed": [
+    "strata/**",
+    "tests/test_optimized.py"
+   ]
+  }
+ },
+ "elapsed_s": 54.85
+}

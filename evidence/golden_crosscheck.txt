@@ -1,0 +1,5 @@
+seed 23256 baseline: id=958a52694ae91428… diff=49 leaves restored=444 gc={'removed_blobs': 13, 'freed_bytes': 13380, 'kept_blobs': 376} logical=924960 blob_bytes=474789
+seed 23256 reference: id=958a52694ae91428… diff=49 leaves restored=444 gc={'removed_blobs': 13, 'freed_bytes': 13380, 'kept_blobs': 376} logical=924960 blob_bytes=474789
+seed 90417 baseline: id=f92da81dc9493569… diff=49 leaves restored=444 gc={'removed_blobs': 13, 'freed_bytes': 12288, 'kept_blobs': 376} logical=886161 blob_bytes=454673
+seed 90417 reference: id=f92da81dc9493569… diff=49 leaves restored=444 gc={'removed_blobs': 13, 'freed_bytes': 12288, 'kept_blobs': 376} logical=886161 blob_bytes=454673
+CROSSCHECK: OK — baseline, reference and oracle agree on ids, manifests, diffs, restores, GC and stats

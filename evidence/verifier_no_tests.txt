@@ -1,0 +1,4 @@
+rubric=90.00/100 resolved=False reward=0 | correctness=True performance=True incremental=True scope=True test_quality=False
+speedups={'full': 8.43, 'incremental': 77.31, 'diff': 24.36, 'restore': 1.01, 'verify': 1.05, 'gc': 6.79, 'total': 11.39} solver_total=1.35112s baseline_total=15.38891s
+scaling=3.021x (baseline 7.076x) incremental/full=0.205
+quality=10.0/10 conventions=5.0/5 test_quality=0.0/10 faults_caught=0/0

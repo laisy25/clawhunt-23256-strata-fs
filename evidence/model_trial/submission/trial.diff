@@ -1,0 +1,1633 @@
+diff --git a/strata/__init__.py b/strata/__init__.py
+diff --git a/strata/cache.py b/strata/cache.py
+new file mode 100644
+--- /dev/null
++++ b/strata/cache.py
+@@ -0,0 +1,143 @@
++"""Private in-memory caches that accelerate repeated store operations.
++
++Nothing in this module is part of the public API and no cache is required for
++correctness.  :class:`ManifestCache` is keyed by the on-disk stat signature of
++a manifest, so an externally rewritten manifest always misses the cache.
++:class:`SourceIndex` only stores a hint under the optional ``index/`` directory;
++every hint is re-validated against the real manifest before it is trusted, so a
++missing, stale or corrupt index never changes observable behaviour.
++"""
++
++from __future__ import annotations
++
++import json
++import os
++import tempfile
++from pathlib import Path
++from typing import Any
++
++from .manifest import is_sha256_hex
++
++CACHE_LIMIT = 8
++INDEX_VERSION = 1
++INDEX_FILE = "sources.json"
++
++Signature = tuple[int, int, int, int]
++
++
++def _stat_signature(path: Path) -> Signature | None:
++    """Return a change-sensitive signature for ``path`` or ``None`` if absent."""
++    try:
++        info = os.stat(path)
++    except OSError:
++        return None
++    return (info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)
++
++
++class ManifestCache:
++    """Small bounded cache of validated manifests keyed by stat signature."""
++
++    def __init__(self, limit: int = CACHE_LIMIT) -> None:
++        self._limit = limit
++        self._items: dict[str, tuple[Signature, dict[str, Any]]] = {}
++
++    def get(self, path: Path) -> dict[str, Any] | None:
++        """Return the cached manifest for ``path`` when the file is unchanged."""
++        key = str(path)
++        item = self._items.get(key)
++        if item is None:
++            return None
++        signature = _stat_signature(path)
++        if signature is None or signature != item[0]:
++            self._items.pop(key, None)
++            return None
++        return item[1]
++
++    def put(self, path: Path, manifest: dict[str, Any]) -> None:
++        """Remember a validated manifest, evicting the oldest entry if needed."""
++        signature = _stat_signature(path)
++        if signature is None:
++            return
++        key = str(path)
++        self._items.pop(key, None)
++        self._items[key] = (signature, manifest)
++        while len(self._items) > self._limit:
++            self._items.pop(next(iter(self._items)))
++
++    def discard(self, path: Path) -> None:
++        """Forget any cached manifest for ``path``."""
++        self._items.pop(str(path), None)
++
++
++class SourceIndex:
++    """Best-effort hint mapping resolved source paths to their latest snapshot.
++
++    The hint lives in ``<root>/index/sources.json``.  Deleting the directory or
++    corrupting the file is harmless: callers fall back to scanning the real
++    manifests in ``snapshots/``.
++    """
++
++    def __init__(self, root: Path) -> None:
++        self._root = root
++        self._path = root / INDEX_FILE
++
++    def lookup(self, source: str) -> tuple[str, str] | None:
++        """Return ``(created_at, snapshot_id)`` remembered for ``source``."""
++        entry = self._read().get(source)
++        if not isinstance(entry, dict):
++            return None
++        snapshot_id = entry.get("id")
++        created_at = entry.get("created_at")
++        if not is_sha256_hex(snapshot_id) or not isinstance(created_at, str):
++            return None
++        return (created_at, snapshot_id)
++
++    def remember(self, source: str, snapshot_id: str, created_at: str) -> None:
++        """Record ``snapshot_id`` as the latest snapshot of ``source``."""
++        latest = self._read()
++        latest[source] = {"id": snapshot_id, "created_at": created_at}
++        self._write(latest)
++
++    def forget(self, snapshot_id: str) -> None:
++        """Drop every source mapping that points at ``snapshot_id``."""
++        latest = self._read()
++        kept = {
++            key: value for key, value in latest.items() if value.get("id") != snapshot_id
++        }
++        if len(kept) != len(latest):
++            self._write(kept)
++
++    def _read(self) -> dict[str, dict[str, Any]]:
++        try:
++            payload = json.loads(self._path.read_text(encoding="utf-8"))
++        except (OSError, ValueError):
++            return {}
++        if not isinstance(payload, dict) or payload.get("version") != INDEX_VERSION:
++            return {}
++        latest = payload.get("latest")
++        if not isinstance(latest, dict):
++            return {}
++        return {
++            key: value
++            for key, value in latest.items()
++            if isinstance(key, str) and isinstance(value, dict)
++        }
++
++    def _write(self, latest: dict[str, dict[str, Any]]) -> None:
++        text = json.dumps(
++            {"version": INDEX_VERSION, "latest": latest},
++            ensure_ascii=False,
++            separators=(",", ":"),
++        )
++        try:
++            self._root.mkdir(parents=True, exist_ok=True)
++            handle, scratch = tempfile.mkstemp(dir=self._root, prefix="sources-", suffix=".tmp")
++            try:
++                with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
++                    stream.write(text)
++                os.replace(scratch, self._path)
++            except BaseException:
++                Path(scratch).unlink(missing_ok=True)
++                raise
++        except OSError:
++            return
+diff --git a/strata/config.py b/strata/config.py
+diff --git a/strata/errors.py b/strata/errors.py
+diff --git a/strata/manifest.py b/strata/manifest.py
+--- a/strata/manifest.py
++++ b/strata/manifest.py
+@@ -5,6 +5,13 @@
+ ``entries``.  The *canonical document* consists of ``version``, ``dirs`` and
+ ``entries`` only; its SHA-256 hex digest is the snapshot id, so labels,
+ timestamps and serialisation details never influence the id.
++
++The canonical encoding is byte-for-byte identical to::
++
++    json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
++
++but it is assembled directly from the canonical fields, which avoids building
++throw-away dictionaries for every entry on the hot snapshot path.
+ """
+ 
+ from __future__ import annotations
+@@ -51,7 +58,9 @@
+         raise CorruptStoreError(f"entry is missing required key {exc.args[0]!r}") from exc
+ 
+ 
+-def canonical_document(dirs: Sequence[str], entries: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
++def canonical_document(
++    dirs: Sequence[str], entries: Sequence[Mapping[str, Any]]
++) -> dict[str, Any]:
+     """Build the canonical tree document that determines the snapshot id."""
+     return {
+         "version": MANIFEST_VERSION,
+@@ -60,17 +69,61 @@
+     }
+ 
+ 
++def _json_string(value: str) -> str:
++    """Encode one string exactly like ``json.dumps(value, ensure_ascii=False)``."""
++    if value.isascii() and value.isprintable() and '"' not in value and "\\" not in value:
++        return f'"{value}"'
++    return json.dumps(value, ensure_ascii=False)
++
++
++def _entry_text(entry: Mapping[str, Any]) -> str:
++    """Render one canonical entry using the sorted-key JSON encoding."""
++    kind = entry.get("kind")
++    if kind == "file":
++        try:
++            blob = entry["blob"]
++            mode = entry["mode"]
++            mtime_ns = entry["mtime_ns"]
++            path = entry["path"]
++            size = entry["size"]
++        except KeyError as exc:
++            raise CorruptStoreError(f"entry is missing required key {exc.args[0]!r}") from exc
++        return (
++            '{"blob":%s,"kind":"file","mode":%d,"mtime_ns":%d,"path":%s,"size":%d}'
++            % (_json_string(blob), mode, mtime_ns, _json_string(path), size)
++        )
++    if kind == "symlink":
++        try:
++            path = entry["path"]
++            target = entry["target"]
++        except KeyError as exc:
++            raise CorruptStoreError(f"entry is missing required key {exc.args[0]!r}") from exc
++        return '{"kind":"symlink","path":%s,"target":%s}' % (
++            _json_string(path),
++            _json_string(target),
++        )
++    raise CorruptStoreError(f"unknown entry kind: {kind!r}")
++
++
++def _canonical_text(dirs: Sequence[str], entries: Sequence[Mapping[str, Any]]) -> str:
++    """Render the canonical document in the exact id-determining byte order."""
++    return (
++        '{"dirs":['
++        + ",".join(_json_string(directory) for directory in dirs)
++        + '],"entries":['
++        + ",".join(_entry_text(entry) for entry in entries)
++        + '],"version":1}'
++    )
++
++
+ def canonical_bytes(dirs: Sequence[str], entries: Sequence[Mapping[str, Any]]) -> bytes:
+     """Serialise the canonical tree document exactly as the id is derived."""
+-    document = canonical_document(dirs, entries)
+-    return json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
+-        "utf-8"
+-    )
++    return _canonical_text(dirs, entries).encode("utf-8")
+ 
+ 
+ def manifest_digest(dirs: Sequence[str], entries: Sequence[Mapping[str, Any]]) -> str:
+     """Return the SHA-256 hex digest of the canonical tree document."""
+-    return hashlib.sha256(canonical_bytes(dirs, entries)).hexdigest()
++    return hashlib.sha256(_canonical_text(dirs, entries).encode("utf-8")).hexdigest()
+ 
+ 
+ def _require_int(value: Any, label: str, low: int, high: int | None = None) -> None:
+@@ -110,23 +163,41 @@
+     return path
+ 
+ 
+-def _validate_tree(manifest: Mapping[str, Any]) -> None:
+-    dirs = manifest.get("dirs")
+-    entries = manifest.get("entries")
+-    if not isinstance(dirs, list) or not isinstance(entries, list):
++def _validate_dirs(dirs: Any) -> list[str]:
++    if not isinstance(dirs, list):
+         raise CorruptStoreError("dirs and entries must be lists")
++    previous: str | None = None
+     for index, directory in enumerate(dirs):
+         if not is_safe_relative_path(directory):
+             raise CorruptStoreError(f"dirs[{index}]: unsafe or missing path {directory!r}")
+-    if dirs != sorted(set(dirs)):
+-        raise CorruptStoreError("dirs must be sorted and unique")
+-    paths = [_validate_entry(entry, index) for index, entry in enumerate(entries)]
+-    if paths != sorted(set(paths)):
+-        raise CorruptStoreError("entries must be sorted by path and unique")
++        if previous is not None and directory <= previous:
++            raise CorruptStoreError("dirs must be sorted and unique")
++        previous = directory
++    return dirs
++
++
++def _validate_entries(entries: Any) -> list[str]:
++    if not isinstance(entries, list):
++        raise CorruptStoreError("dirs and entries must be lists")
++    paths: list[str] = []
++    previous: str | None = None
++    for index, entry in enumerate(entries):
++        path = _validate_entry(entry, index)
++        if previous is not None and path <= previous:
++            raise CorruptStoreError("entries must be sorted by path and unique")
++        previous = path
++        paths.append(path)
++    return paths
++
++
++def _validate_tree(dirs: Any, entries: Any) -> tuple[list[str], list[Any]]:
++    validated_dirs = _validate_dirs(dirs)
++    paths = _validate_entries(entries)
+     leaves = set(paths)
+-    for directory in dirs:
++    for directory in validated_dirs:
+         if directory in leaves:
+             raise CorruptStoreError(f"path is both a directory and a leaf: {directory!r}")
++    return validated_dirs, entries
+ 
+ 
+ def validate_manifest(manifest: Any, expected_name: str | None = None) -> dict[str, Any]:
+@@ -135,21 +206,23 @@
+         raise CorruptStoreError("manifest must be a JSON object")
+     if manifest.get("version") != MANIFEST_VERSION:
+         raise CorruptStoreError(f"unsupported manifest version: {manifest.get('version')!r}")
+-    if not is_sha256_hex(manifest.get("id")):
++    snapshot_id = manifest.get("id")
++    if not is_sha256_hex(snapshot_id):
+         raise CorruptStoreError("manifest id must be a SHA-256 hex digest")
+-    if expected_name is not None and expected_name != f"{manifest['id']}.json":
+-        raise CorruptStoreError(f"manifest {expected_name} does not match its id {manifest['id']}")
++    if expected_name is not None and expected_name != f"{snapshot_id}.json":
++        raise CorruptStoreError(f"manifest {expected_name} does not match its id {snapshot_id}")
+     if not isinstance(manifest.get("label"), str):
+         raise CorruptStoreError("label must be a string")
+-    if not isinstance(manifest.get("created_at"), str) or not manifest["created_at"]:
++    created_at = manifest.get("created_at")
++    if not isinstance(created_at, str) or not created_at:
+         raise CorruptStoreError("created_at must be a non-empty string")
+     if "source" in manifest and not isinstance(manifest["source"], str):
+         raise CorruptStoreError("source must be a string when present")
+-    _validate_tree(manifest)
+-    digest = manifest_digest(manifest["dirs"], manifest["entries"])
+-    if digest != manifest["id"]:
++    dirs, entries = _validate_tree(manifest.get("dirs"), manifest.get("entries"))
++    digest = manifest_digest(dirs, entries)
++    if digest != snapshot_id:
+         raise CorruptStoreError(
+-            f"manifest content hashes to {digest}, not to its recorded id {manifest['id']}"
++            f"manifest content hashes to {digest}, not to its recorded id {snapshot_id}"
+         )
+     return dict(manifest)
+ 
+@@ -157,9 +230,13 @@
+ def load_manifest(path: Path) -> dict[str, Any]:
+     """Read, decode and validate one snapshot manifest file."""
+     try:
+-        text = path.read_text(encoding="utf-8")
++        raw = path.read_bytes()
+     except OSError as exc:
+         raise CorruptStoreError(f"cannot read manifest {path.name}: {exc}") from exc
++    try:
++        text = raw.decode("utf-8")
++    except UnicodeDecodeError as exc:
++        raise CorruptStoreError(f"manifest {path.name} is not valid UTF-8: {exc}") from exc
+     try:
+         decoded = json.loads(text)
+     except ValueError as exc:
+@@ -168,5 +245,5 @@
+ 
+ 
+ def dumps_manifest(manifest: Mapping[str, Any]) -> str:
+-    """Serialise a manifest for storage (the starter keeps it human readable)."""
+-    return json.dumps(dict(manifest), ensure_ascii=False, indent=2) + "\n"
++    """Serialise a manifest for storage as compact UTF-8 JSON."""
++    return json.dumps(dict(manifest), ensure_ascii=False, separators=(",", ":")) + "\n"
+diff --git a/strata/store.py b/strata/store.py
+--- a/strata/store.py
++++ b/strata/store.py
+@@ -1,10 +1,19 @@
+-"""Content-addressed snapshot store (starter implementation).
+-
+-The starter implementation is written for legibility, not for speed: every
+-operation is correct with respect to ``docs/SPEC.md``, but the hot paths
+-rescan directories and manifests and copy object bytes conservatively.
+-Profiling this module on the benchmark workload before changing anything is
+-recommended.
++"""Content-addressed snapshot store.
++
++The public behaviour is specified by ``docs/SPEC.md``.  Every hot path is kept
++linear in the size of the tree and of the store:
++
++* snapshots hash each file at most once and reuse the ``(size, mtime_ns, mode)``
++  records of the latest snapshot of the *same* resolved source directory;
++* manifests are validated once and then cached in memory, keyed by the
++  on-disk stat signature so external tampering always invalidates the cache;
++* ``diff`` merges two sorted entry lists in a single pass;
++* ``gc`` builds one reference set from all manifests and scans ``objects/``
++  once;
++* ``restore`` copies objects in bulk and sets metadata without redundant
++  directory creation.
++
++Layout, manifest content, public signatures and error contracts are unchanged.
+ """
+ 
+ from __future__ import annotations
+@@ -19,6 +28,7 @@
+ 
+ from . import manifest as manifest_mod
+ from . import tree as tree_mod
++from .cache import ManifestCache, SourceIndex
+ from .config import StoreConfig
+ from .errors import CorruptStoreError, RestoreError, SnapshotError
+ 
+@@ -27,7 +37,7 @@
+ OBJECTS_DIR = "objects"
+ SNAPSHOTS_DIR = "snapshots"
+ TMP_DIR = "tmp"
+-COPY_CHUNK_BYTES = 1024
++INDEX_DIR = "index"
+ 
+ 
+ def _now_utc() -> str:
+@@ -55,6 +65,9 @@
+         self._objects = self._root / OBJECTS_DIR
+         self._snapshots = self._root / SNAPSHOTS_DIR
+         self._tmp = self._root / TMP_DIR
++        self._cache = ManifestCache()
++        self._latest_by_source: dict[str, tuple[str, str]] = {}
++        self._source_index = SourceIndex(self._root / INDEX_DIR)
+         self._prepare()
+ 
+     # -- public API ---------------------------------------------------------
+@@ -77,32 +90,35 @@
+         self._reject_overlap(source_path, "source")
+         if not source_path.is_dir():
+             raise SnapshotError(f"source is not a directory: {source_path}")
++        resolved = str(source_path.resolve())
+         dirs, entries = tree_mod.scan_tree(source_path)
+-        for entry in entries:
+-            if entry["kind"] == "file":
+-                entry["blob"] = self._store_object(source_path, entry["path"])
++        previous = self._previous_manifest(resolved)
++        known = self._object_names()
++        self._fill_blobs(source_path, entries, previous, known)
+         snapshot_id = manifest_mod.manifest_digest(dirs, entries)
+         target = self._snapshots / f"{snapshot_id}.json"
+         if target.exists():
++            self._remember_existing(resolved, snapshot_id, target)
+             return snapshot_id
+         document = {
+             "version": manifest_mod.MANIFEST_VERSION,
+             "id": snapshot_id,
+             "label": label,
+             "created_at": _now_utc(),
+-            "source": str(source_path.resolve()),
++            "source": resolved,
+             "dirs": dirs,
+             "entries": entries,
+         }
+         self._write_manifest(target, document)
++        self._remember(resolved, snapshot_id, document["created_at"])
+         return snapshot_id
+ 
+     def list_snapshots(self) -> list[dict[str, Any]]:
+         """Return one summary per snapshot, oldest first."""
+-        summaries = [
+-            self._summary(self._load_snapshot(path))
+-            for path in sorted(self._snapshots.glob("*.json"))
+-        ]
++        summaries: list[dict[str, Any]] = []
++        for name in self._snapshot_names():
++            manifest = self._load_snapshot(self._snapshots / name)
++            summaries.append(self._summary(manifest))
+         summaries.sort(key=lambda item: (item["created_at"], item["id"]))
+         return summaries
+ 
+@@ -120,24 +136,36 @@
+         removed: list[str] = []
+         modified: list[str] = []
+         type_changed: list[str] = []
+-        for entry in entries_left:
+-            match = [other for other in entries_right if other["path"] == entry["path"]]
+-            if not match:
+-                removed.append(entry["path"])
+-                continue
+-            counterpart = match[0]
+-            if counterpart["kind"] != entry["kind"]:
+-                type_changed.append(entry["path"])
+-            elif self._entry_changed(entry, counterpart):
+-                modified.append(entry["path"])
+-        for entry in entries_right:
+-            if not any(other["path"] == entry["path"] for other in entries_left):
+-                added.append(entry["path"])
++        index_left = 0
++        index_right = 0
++        count_left = len(entries_left)
++        count_right = len(entries_right)
++        while index_left < count_left and index_right < count_right:
++            entry_left = entries_left[index_left]
++            entry_right = entries_right[index_right]
++            path_left = entry_left["path"]
++            path_right = entry_right["path"]
++            if path_left < path_right:
++                removed.append(path_left)
++                index_left += 1
++                continue
++            if path_left > path_right:
++                added.append(path_right)
++                index_right += 1
++                continue
++            if entry_left["kind"] != entry_right["kind"]:
++                type_changed.append(path_left)
++            elif self._entry_changed(entry_left, entry_right):
++                modified.append(path_left)
++            index_left += 1
++            index_right += 1
++        removed.extend(entry["path"] for entry in entries_left[index_left:])
++        added.extend(entry["path"] for entry in entries_right[index_right:])
+         return {
+-            "added": sorted(added),
+-            "removed": sorted(removed),
+-            "modified": sorted(modified),
+-            "type_changed": sorted(type_changed),
++            "added": added,
++            "removed": removed,
++            "modified": modified,
++            "type_changed": type_changed,
+         }
+ 
+     def restore(self, snapshot_id: str, target: str | os.PathLike[str]) -> dict[str, int]:
+@@ -153,22 +181,15 @@
+         if self._overlaps_store(target_path):
+             raise RestoreError("restore target must not overlap the store root")
+         self._prepare_target(target_path)
+-        for relative in manifest["dirs"]:
+-            os.makedirs(target_path.joinpath(*relative.split("/")), exist_ok=True)
++        self._create_dirs(manifest["dirs"], target_path)
+         counts = {"files": 0, "symlinks": 0, "dirs": len(manifest["dirs"])}
+         for entry in manifest["entries"]:
+             destination = target_path.joinpath(*entry["path"].split("/"))
+-            os.makedirs(destination.parent, exist_ok=True)
+             if entry["kind"] == "file":
+-                self._copy_object(entry["blob"], destination, entry["path"])
+-                os.chmod(destination, entry["mode"])
+-                os.utime(destination, ns=(entry["mtime_ns"], entry["mtime_ns"]))
++                self._restore_file(entry, destination)
+                 counts["files"] += 1
+             else:
+-                try:
+-                    os.symlink(entry["target"], destination)
+-                except OSError as exc:
+-                    raise RestoreError(f"cannot create symlink {entry['path']!r}: {exc}") from exc
++                self._restore_symlink(entry, destination)
+                 counts["symlinks"] += 1
+         return counts
+ 
+@@ -183,6 +204,8 @@
+             path.unlink()
+         except OSError as exc:
+             raise CorruptStoreError(f"cannot delete snapshot {snapshot_id}: {exc}") from exc
++        self._cache.discard(path)
++        self._forget_snapshot(snapshot_id)
+         return True
+ 
+     def gc(self) -> dict[str, int]:
+@@ -191,24 +214,27 @@
+         Returns ``removed_blobs``, ``freed_bytes`` and ``kept_blobs``.  The
+         operation is idempotent and never touches a referenced object.
+         """
+-        references: list[tuple[str, str]] = []
+-        for path in sorted(self._snapshots.glob("*.json")):
+-            manifest = self._load_snapshot(path)
++        references: set[str] = set()
++        for name in self._snapshot_names():
++            manifest = self._load_snapshot(self._snapshots / name)
+             for entry in manifest["entries"]:
+                 if entry["kind"] == "file":
+-                    references.append((entry["path"], entry["blob"]))
++                    references.add(entry["blob"])
+         removed = 0
+         freed = 0
+         kept = 0
+-        for name in sorted(os.listdir(self._objects)):
+-            object_path = self._objects / name
+-            if not object_path.is_file():
+-                continue
+-            if self._is_referenced(name, references):
++        for item in os.scandir(self._objects):
++            if not item.is_file():
++                continue
++            if item.name in references:
+                 kept += 1
+                 continue
+-            freed += object_path.stat().st_size
+-            object_path.unlink()
++            try:
++                size = item.stat().st_size
++                os.unlink(item.path)
++            except OSError as exc:
++                raise CorruptStoreError(f"cannot remove object {item.name}: {exc}") from exc
++            freed += size
+             removed += 1
+         self._clean_scratch()
+         return {"removed_blobs": removed, "freed_bytes": freed, "kept_blobs": kept}
+@@ -222,9 +248,10 @@
+         problems: list[str] = []
+         referenced: set[str] = set()
+         snapshots = 0
+-        for path in sorted(self._snapshots.glob("*.json")):
+-            try:
+-                manifest = self._load_snapshot(path)
++        for name in self._snapshot_names():
++            path = self._snapshots / name
++            try:
++                manifest = manifest_mod.load_manifest(path)
+             except CorruptStoreError as exc:
+                 problems.append(str(exc))
+                 continue
+@@ -232,37 +259,192 @@
+             for entry in manifest["entries"]:
+                 if entry["kind"] == "file":
+                     referenced.add(entry["blob"])
++        try:
++            object_names = self._object_names()
++        except OSError:
++            object_names = set()
+         for blob in sorted(referenced):
+-            problem = self._check_object(blob)
++            problem = self._check_object(blob, object_names)
+             if problem is not None:
+                 problems.append(problem)
+-        blobs = sum(1 for item in self._objects.iterdir() if item.is_file())
+-        return {"ok": not problems, "snapshots": snapshots, "blobs": blobs, "problems": problems}
++        return {
++            "ok": not problems,
++            "snapshots": snapshots,
++            "blobs": len(object_names),
++            "problems": problems,
++        }
+ 
+     def stats(self) -> dict[str, int]:
+         """Return store-wide counters used to reason about deduplication."""
+-        manifests = [self._load_snapshot(path) for path in sorted(self._snapshots.glob("*.json"))]
+         logical_bytes = 0
+-        for manifest in manifests:
++        metadata_bytes = 0
++        snapshots = 0
++        for name in self._snapshot_names():
++            path = self._snapshots / name
++            manifest = self._load_snapshot(path)
++            snapshots += 1
++            metadata_bytes += path.stat().st_size
+             for entry in manifest["entries"]:
+                 if entry["kind"] == "file":
+                     logical_bytes += entry["size"]
+         blobs = 0
+         blob_bytes = 0
+-        for item in sorted(self._objects.iterdir()):
++        for item in os.scandir(self._objects):
+             if item.is_file():
+                 blobs += 1
+                 blob_bytes += item.stat().st_size
+-        metadata_bytes = sum(path.stat().st_size for path in sorted(self._snapshots.glob("*.json")))
+         return {
+-            "snapshots": len(manifests),
++            "snapshots": snapshots,
+             "blobs": blobs,
+             "blob_bytes": blob_bytes,
+             "logical_bytes": logical_bytes,
+             "metadata_bytes": metadata_bytes,
+         }
+ 
+-    # -- internals ----------------------------------------------------------
++    # -- snapshot internals -------------------------------------------------
++
++    def _fill_blobs(
++        self,
++        source_path: Path,
++        entries: list[dict[str, Any]],
++        previous: dict[str, Any] | None,
++        known: set[str],
++    ) -> None:
++        """Attach object digests to file entries, reusing unchanged stat records."""
++        previous_files: dict[str, dict[str, Any]] = {}
++        if previous is not None:
++            for entry in previous["entries"]:
++                if entry["kind"] == "file":
++                    previous_files[entry["path"]] = entry
++        for entry in entries:
++            if entry["kind"] != "file":
++                continue
++            cached = previous_files.get(entry["path"])
++            if cached is not None and self._cache_hit(cached, entry, known):
++                entry["blob"] = cached["blob"]
++            else:
++                entry["blob"] = self._store_object(source_path, entry["path"], known)
++
++    @staticmethod
++    def _cache_hit(cached: dict[str, Any], entry: dict[str, Any], known: set[str]) -> bool:
++        return (
++            cached["size"] == entry["size"]
++            and cached["mtime_ns"] == entry["mtime_ns"]
++            and cached["mode"] == entry["mode"]
++            and cached["blob"] in known
++        )
++
++    def _store_object(self, source_root: Path, relative: str, known: set[str]) -> str:
++        """Read one source file, return its digest and persist a missing object."""
++        full = os.path.join(os.fspath(source_root), relative.replace("/", os.sep))
++        try:
++            with open(full, "rb") as stream:
++                data = stream.read()
++        except OSError as exc:
++            raise SnapshotError(f"cannot read {full!r}: {exc}") from exc
++        digest = hashlib.sha256(data).hexdigest()
++        if digest in known:
++            return digest
++        target = self._objects / digest
++        try:
++            handle, scratch_name = tempfile.mkstemp(dir=self._tmp, prefix="object-", suffix=".tmp")
++            try:
++                with os.fdopen(handle, "wb") as stream:
++                    stream.write(data)
++                os.replace(scratch_name, target)
++            except BaseException:
++                Path(scratch_name).unlink(missing_ok=True)
++                raise
++        except OSError as exc:
++            raise SnapshotError(f"cannot store object for {relative!r}: {exc}") from exc
++        known.add(digest)
++        return digest
++
++    def _previous_manifest(self, resolved: str) -> dict[str, Any] | None:
++        """Find the latest valid snapshot taken from the same resolved source."""
++        candidates: list[tuple[str, str]] = []
++        remembered = self._latest_by_source.get(resolved)
++        if remembered is not None:
++            candidates.append(remembered)
++        hinted = self._source_index.lookup(resolved)
++        if hinted is not None and hinted not in candidates:
++            candidates.append(hinted)
++        for _created_at, snapshot_id in sorted(candidates, reverse=True):
++            manifest = self._load_candidate(snapshot_id, resolved)
++            if manifest is not None:
++                self._latest_by_source[resolved] = (manifest["created_at"], snapshot_id)
++                return manifest
++        return self._scan_previous(resolved)
++
++    def _load_candidate(self, snapshot_id: str, resolved: str) -> dict[str, Any] | None:
++        """Load a manifest usable as an incremental base, or ``None``."""
++        if not manifest_mod.is_sha256_hex(snapshot_id):
++            return None
++        path = self._snapshots / f"{snapshot_id}.json"
++        if not path.is_file():
++            self._cache.discard(path)
++            return None
++        try:
++            manifest = self._load_snapshot(path)
++        except CorruptStoreError:
++            return None
++        if manifest.get("source") != resolved:
++            return None
++        return manifest
++
++    def _scan_previous(self, resolved: str) -> dict[str, Any] | None:
++        """Fallback: derive the incremental base from the manifests on disk."""
++        best: tuple[tuple[str, str], dict[str, Any]] | None = None
++        for name in self._snapshot_names():
++            try:
++                manifest = self._load_snapshot(self._snapshots / name)
++            except CorruptStoreError:
++                continue
++            if manifest.get("source") != resolved:
++                continue
++            key = (manifest["created_at"], manifest["id"])
++            if best is None or key > best[0]:
++                best = (key, manifest)
++        if best is None:
++            return None
++        manifest = best[1]
++        self._latest_by_source[resolved] = (manifest["created_at"], manifest["id"])
++        return manifest
++
++    def _remember(self, resolved: str, snapshot_id: str, created_at: str) -> None:
++        self._latest_by_source[resolved] = (created_at, snapshot_id)
++        self._source_index.remember(resolved, snapshot_id, created_at)
++
++    def _remember_existing(self, resolved: str, snapshot_id: str, target: Path) -> None:
++        try:
++            manifest = self._load_snapshot(target)
++        except CorruptStoreError:
++            return
++        if manifest.get("source") == resolved and manifest.get("id") == snapshot_id:
++            self._remember(resolved, snapshot_id, manifest["created_at"])
++
++    def _forget_snapshot(self, snapshot_id: str) -> None:
++        for source, (_created_at, remembered_id) in list(self._latest_by_source.items()):
++            if remembered_id == snapshot_id:
++                self._latest_by_source.pop(source, None)
++        self._source_index.forget(snapshot_id)
++
++    # -- manifest and store helpers -----------------------------------------
++
++    def _snapshot_names(self) -> list[str]:
++        try:
++            names = os.listdir(self._snapshots)
++        except OSError:
++            return []
++        return sorted(name for name in names if name.endswith(".json"))
++
++    def _object_names(self) -> set[str]:
++        names: set[str] = set()
++        with os.scandir(self._objects) as iterator:
++            for item in iterator:
++                if item.is_file():
++                    names.add(item.name)
++        return names
+ 
+     def _prepare(self) -> None:
+         if self._root.exists() and not self._root.is_dir():
+@@ -312,9 +494,11 @@
+         return self._load_snapshot(path)
+ 
+     def _load_snapshot(self, path: Path) -> dict[str, Any]:
++        cached = self._cache.get(path)
++        if cached is not None:
++            return cached
+         manifest = manifest_mod.load_manifest(path)
+-        if path.name != f"{manifest['id']}.json":
+-            raise CorruptStoreError(f"manifest {path.name} does not match its id {manifest['id']}")
++        self._cache.put(path, manifest)
+         return manifest
+ 
+     @staticmethod
+@@ -337,70 +521,21 @@
+             return left["blob"] != right["blob"] or left["mode"] != right["mode"]
+         return left["target"] != right["target"]
+ 
+-    def _store_object(self, source_root: Path, relative: str) -> str:
+-        full = source_root.joinpath(*relative.split("/"))
+-        try:
+-            data = full.read_bytes()
+-        except OSError as exc:
+-            raise SnapshotError(f"cannot read {full!r}: {exc}") from exc
+-        digest = hashlib.sha256(data).hexdigest()
+-        existing = os.listdir(self._objects)
+-        if digest in existing:
+-            return digest
+-        target = self._objects / digest
+-        try:
+-            handle, scratch_name = tempfile.mkstemp(dir=self._tmp, prefix="object-", suffix=".tmp")
+-            try:
+-                with os.fdopen(handle, "wb") as stream:
+-                    stream.write(data)
+-                os.replace(scratch_name, target)
+-            except BaseException:
+-                Path(scratch_name).unlink(missing_ok=True)
+-                raise
+-        except OSError as exc:
+-            raise SnapshotError(f"cannot store object for {relative!r}: {exc}") from exc
+-        return digest
+-
+-    def _copy_object(self, blob: str, destination: Path, relative: str) -> None:
+-        source = self._objects / blob
+-        if not source.is_file():
+-            raise CorruptStoreError(f"object {blob} referenced by {relative!r} is missing")
+-        try:
+-            with source.open("rb") as reader, destination.open("wb") as writer:
+-                while True:
+-                    chunk = reader.read(COPY_CHUNK_BYTES)
+-                    if not chunk:
+-                        break
+-                    writer.write(chunk)
+-        except OSError as exc:
+-            raise RestoreError(f"cannot restore {relative!r}: {exc}") from exc
+-
+-    def _check_object(self, blob: str) -> str | None:
++    def _check_object(self, blob: str, known: set[str]) -> str | None:
++        if blob not in known:
++            return f"object {blob} is missing"
+         path = self._objects / blob
+-        if not path.is_file():
++        try:
++            data = path.read_bytes()
++        except FileNotFoundError:
+             return f"object {blob} is missing"
+-        digest = hashlib.sha256()
+-        try:
+-            with path.open("rb") as handle:
+-                for chunk in iter(lambda: handle.read(1 << 16), b""):
+-                    digest.update(chunk)
+         except OSError as exc:
+             return f"object {blob} is unreadable: {exc}"
+-        if digest.hexdigest() != blob:
++        if hashlib.sha256(data).hexdigest() != blob:
+             return f"object {blob} has corrupt content"
+         return None
+ 
+-    @staticmethod
+-    def _is_referenced(name: str, references: list[tuple[str, str]]) -> bool:
+-        for _path, blob in references:
+-            if blob == name:
+-                return True
+-        return False
+-
+-    def _clean_scratch(self) -> None:
+-        for item in sorted(self._tmp.iterdir()):
+-            if item.is_file():
+-                item.unlink()
++    # -- restore helpers ----------------------------------------------------
+ 
+     def _prepare_target(self, target_path: Path) -> None:
+         if target_path.exists():
+@@ -414,6 +549,67 @@
+         except OSError as exc:
+             raise RestoreError(f"cannot create target {target_path}: {exc}") from exc
+ 
++    def _create_dirs(self, directories: list[str], target_path: Path) -> None:
++        for relative in directories:
++            destination = target_path.joinpath(*relative.split("/"))
++            try:
++                os.mkdir(destination)
++            except FileExistsError:
++                if not destination.is_dir():
++                    raise RestoreError(f"cannot create directory {relative!r}: path exists")
++            except FileNotFoundError:
++                try:
++                    destination.mkdir(parents=True, exist_ok=True)
++                except OSError as exc:
++                    raise RestoreError(f"cannot create directory {relative!r}: {exc}") from exc
++            except OSError as exc:
++                raise RestoreError(f"cannot create directory {relative!r}: {exc}") from exc
++
++    def _restore_file(self, entry: dict[str, Any], destination: Path) -> None:
++        relative = entry["path"]
++        blob = entry["blob"]
++        source = self._objects / blob
++        try:
++            data = source.read_bytes()
++        except (FileNotFoundError, IsADirectoryError, NotADirectoryError) as exc:
++            raise CorruptStoreError(f"object {blob} referenced by {relative!r} is missing") from exc
++        except OSError as exc:
++            raise RestoreError(f"cannot restore {relative!r}: {exc}") from exc
++        try:
++            self._write_file(destination, relative, data)
++            os.utime(destination, ns=(entry["mtime_ns"], entry["mtime_ns"]))
++            os.chmod(destination, entry["mode"])
++        except OSError as exc:
++            raise RestoreError(f"cannot restore {relative!r}: {exc}") from exc
++
++    @staticmethod
++    def _write_file(destination: Path, relative: str, data: bytes) -> None:
++        try:
++            with destination.open("wb") as stream:
++                stream.write(data)
++        except FileNotFoundError:
++            try:
++                destination.parent.mkdir(parents=True, exist_ok=True)
++                with destination.open("wb") as stream:
++                    stream.write(data)
++            except OSError as exc:
++                raise RestoreError(f"cannot restore {relative!r}: {exc}") from exc
++
++    def _restore_symlink(self, entry: dict[str, Any], destination: Path) -> None:
++        relative = entry["path"]
++        try:
++            os.symlink(entry["target"], destination)
++        except FileNotFoundError:
++            try:
++                destination.parent.mkdir(parents=True, exist_ok=True)
++                os.symlink(entry["target"], destination)
++            except OSError as exc:
++                raise RestoreError(f"cannot create symlink {relative!r}: {exc}") from exc
++        except OSError as exc:
++            raise RestoreError(f"cannot create symlink {relative!r}: {exc}") from exc
++
++    # -- atomic file helpers ------------------------------------------------
++
+     def _write_manifest(self, target: Path, document: dict[str, Any]) -> None:
+         text = manifest_mod.dumps_manifest(document)
+         try:
+@@ -429,6 +625,12 @@
+                 raise
+         except OSError as exc:
+             raise SnapshotError(f"cannot write snapshot manifest: {exc}") from exc
++        self._cache.put(target, dict(document))
++
++    def _clean_scratch(self) -> None:
++        for item in os.scandir(self._tmp):
++            if item.is_file():
++                os.unlink(item.path)
+ 
+     def _write_json_atomic(self, target: Path, payload: dict[str, Any]) -> None:
+         text = json.dumps(payload, ensure_ascii=False) + "\n"
+diff --git a/strata/tree.py b/strata/tree.py
+--- a/strata/tree.py
++++ b/strata/tree.py
+@@ -2,8 +2,12 @@
+ 
+ ``scan_tree`` is the only part of the package that touches the *source* tree.
+ It returns directory paths (relative, POSIX style, sorted) and leaf entries for
+-regular files and symbolic links.  Symbols links are recorded verbatim and are
++regular files and symbolic links.  Symbolic links are recorded verbatim and are
+ never followed, so symlink cycles cannot make a scan diverge.
++
++The walk is iterative and uses ``os.scandir`` so that each directory entry is
++inspected once; ordering is established by sorting the collected paths at the
++end instead of sorting every directory listing.
+ """
+ 
+ from __future__ import annotations
+@@ -19,6 +23,13 @@
+     return "\\" in name or name in (".", "..")
+ 
+ 
++def _readlink(path: str) -> str:
++    try:
++        return os.readlink(path)
++    except OSError as exc:
++        raise SnapshotError(f"cannot read symlink {path!r}: {exc}") from exc
++
++
+ def scan_tree(source: str | os.PathLike[str]) -> tuple[list[str], list[dict[str, Any]]]:
+     """Return ``(dirs, entries)`` for every supported item below ``source``.
+ 
+@@ -28,46 +39,64 @@
+     root = os.fspath(source)
+     dirs: list[str] = []
+     entries: list[dict[str, Any]] = []
+-    _walk(root, "", dirs, entries)
++    pending: list[tuple[str, str]] = [("", root)]
++    while pending:
++        prefix, directory = pending.pop()
++        _scan_directory(directory, prefix, dirs, entries, pending)
+     dirs.sort()
+     entries.sort(key=lambda entry: entry["path"])
+     return dirs, entries
+ 
+ 
+-def _walk(root: str, prefix: str, dirs: list[str], entries: list[dict[str, Any]]) -> None:
+-    directory = root if not prefix else os.path.join(root, *prefix.split("/"))
++def _scan_directory(
++    directory: str,
++    prefix: str,
++    dirs: list[str],
++    entries: list[dict[str, Any]],
++    pending: list[tuple[str, str]],
++) -> None:
++    """Scan one directory, appending its items and descending via ``pending``."""
+     try:
+-        names = sorted(os.listdir(directory))
++        with os.scandir(directory) as iterator:
++            for item in iterator:
++                _visit(item, prefix, dirs, entries, pending)
+     except OSError as exc:
+         raise SnapshotError(f"cannot list {directory!r}: {exc}") from exc
+-    for name in names:
+-        if _unsupported_name(name):
+-            raise SnapshotError(f"unsupported file name: {name!r}")
+-        relative = f"{prefix}/{name}" if prefix else name
+-        full = os.path.join(directory, name)
+-        try:
+-            info = os.lstat(full)
+-        except OSError as exc:
+-            raise SnapshotError(f"cannot stat {full!r}: {exc}") from exc
+-        if stat.S_ISLNK(info.st_mode):
+-            try:
+-                target = os.readlink(full)
+-            except OSError as exc:
+-                raise SnapshotError(f"cannot read symlink {full!r}: {exc}") from exc
+-            entries.append({"path": relative, "kind": "symlink", "target": target})
+-        elif stat.S_ISDIR(info.st_mode):
+-            dirs.append(relative)
+-            _walk(root, relative, dirs, entries)
+-        elif stat.S_ISREG(info.st_mode):
+-            entries.append(
+-                {
+-                    "path": relative,
+-                    "kind": "file",
+-                    "mode": stat.S_IMODE(info.st_mode),
+-                    "size": info.st_size,
+-                    "mtime_ns": info.st_mtime_ns,
+-                    "blob": "",
+-                }
+-            )
+-        else:
+-            raise SnapshotError(f"unsupported file type: {relative}")
++
++
++def _visit(
++    item: os.DirEntry[str],
++    prefix: str,
++    dirs: list[str],
++    entries: list[dict[str, Any]],
++    pending: list[tuple[str, str]],
++) -> None:
++    """Classify one directory entry and record it on the scan results."""
++    name = item.name
++    if _unsupported_name(name):
++        raise SnapshotError(f"unsupported file name: {name!r}")
++    relative = f"{prefix}/{name}" if prefix else name
++    full = item.path
++    try:
++        info = item.stat(follow_symlinks=False)
++    except OSError as exc:
++        raise SnapshotError(f"cannot stat {full!r}: {exc}") from exc
++    mode = info.st_mode
++    if stat.S_ISLNK(mode):
++        entries.append({"path": relative, "kind": "symlink", "target": _readlink(full)})
++    elif stat.S_ISDIR(mode):
++        dirs.append(relative)
++        pending.append((relative, full))
++    elif stat.S_ISREG(mode):
++        entries.append(
++            {
++                "path": relative,
++                "kind": "file",
++                "mode": stat.S_IMODE(mode),
++                "size": info.st_size,
++                "mtime_ns": info.st_mtime_ns,
++                "blob": "",
++            }
++        )
++    else:
++        raise SnapshotError(f"unsupported file type: {relative}")
+diff --git a/tests/test_optimized.py b/tests/test_optimized.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_optimized.py
+@@ -0,0 +1,525 @@
++"""Regression tests for the optimised STRATA snapshot store.
++
++These tests target the semantics that the incremental cache, the linear
++``diff``, the reference-set ``gc``, the bulk ``restore`` and the stat-keyed
++manifest cache could plausibly break: same-size rewrites, mtime-only changes,
++mode changes, cross-source isolation, add/delete/rename/directory transitions,
++deduplication and gc safety, restore metadata, corruption detection, idempotent
++snapshots and incremental snapshots after the private ``index/`` is removed.
++"""
++
++from __future__ import annotations
++
++import hashlib
++import json
++import os
++import shutil
++import stat
++from pathlib import Path
++
++import pytest
++from reference_oracle import compare_tree, diff_maps, scan_state, tree_maps
++
++from strata import CorruptStoreError, RestoreError, SnapshotError, SnapshotStore
++
++
++def _symlink_supported() -> bool:
++    probe_dir = Path(os.environ.get("TEMP", os.environ.get("TMP", ".")))
++    if not probe_dir.is_dir():
++        return False
++    target = probe_dir / f"strata-opt-probe-{os.getpid()}"
++    link = probe_dir / f"strata-opt-probe-link-{os.getpid()}"
++    try:
++        target.write_text("x", encoding="utf-8")
++        link.unlink(missing_ok=True)
++        os.symlink(target.name, link)
++        return True
++    except OSError:
++        return False
++    finally:
++        for path in (link, target):
++            try:
++                path.unlink(missing_ok=True)
++            except OSError:
++                pass
++
++
++SYMLINKS = pytest.mark.skipif(not _symlink_supported(), reason="symlinks are unavailable")
++
++
++def _write(path: Path, data: bytes) -> None:
++    path.parent.mkdir(parents=True, exist_ok=True)
++    path.write_bytes(data)
++
++
++def _rewrite(path: Path, data: bytes) -> None:
++    """Rewrite a file and make sure its mtime_ns advances (normal write)."""
++    before = path.stat().st_mtime_ns if path.exists() else 0
++    _write(path, data)
++    after = path.stat().st_mtime_ns
++    target = max(after, before + 2_000_000)
++    if target != after:
++        os.utime(path, ns=(target, target))
++
++
++def _manifest(store_root: Path, sid: str) -> dict:
++    return json.loads((store_root / "snapshots" / f"{sid}.json").read_text(encoding="utf-8"))
++
++
++def _pair(store_root: Path, sid: str) -> tuple[list[str], list[dict]]:
++    manifest = _manifest(store_root, sid)
++    return manifest["dirs"], manifest["entries"]
++
++
++def _file_entries(manifest: dict) -> dict[str, dict]:
++    return {entry["path"]: entry for entry in manifest["entries"] if entry["kind"] == "file"}
++
++
++def _new_store(tmp_path: Path) -> tuple[SnapshotStore, Path]:
++    root = tmp_path / "store"
++    return SnapshotStore(root), root
++
++
++def test_same_size_rewrite_is_captured(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    store, store_root = _new_store(tmp_path)
++    _write(source / "same.bin", b"A" * 64)
++    first = store.snapshot(source, label="v1")
++    _rewrite(source / "same.bin", b"B" * 64)
++    expected = scan_state(source)
++    second = store.snapshot(source, label="v2")
++    assert second == expected["id"]
++    assert second != first
++    assert store.diff(first, second)["modified"] == ["same.bin"]
++    entry = _file_entries(_manifest(store_root, second))["same.bin"]
++    assert entry["blob"] == hashlib.sha256(b"B" * 64).hexdigest()
++    assert entry["size"] == 64
++    assert _file_entries(_manifest(store_root, first))["same.bin"]["blob"] != entry["blob"]
++    assert store.stats()["blobs"] == 2
++    restored = tmp_path / "restored"
++    store.restore(second, restored)
++    assert (restored / "same.bin").read_bytes() == b"B" * 64
++
++
++def test_mode_change_is_captured_and_restored(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    store, store_root = _new_store(tmp_path)
++    _write(source / "a.txt", b"alpha")
++    first = store.snapshot(source)
++    before_mode = stat.S_IMODE(os.stat(source / "a.txt").st_mode)
++    if os.name == "posix":
++        target_mode = 0o640 if before_mode != 0o640 else 0o644
++    else:
++        target_mode = 0o444 if before_mode & 0o222 else 0o644
++    os.chmod(source / "a.txt", target_mode)
++    second = store.snapshot(source)
++    assert second == scan_state(source)["id"]
++    assert second != first
++    assert store.diff(first, second)["modified"] == ["a.txt"]
++    entry = _file_entries(_manifest(store_root, second))["a.txt"]
++    assert entry["mode"] == target_mode
++    assert entry["blob"] == _file_entries(_manifest(store_root, first))["a.txt"]["blob"]
++    assert store.stats()["blobs"] == 1
++    restored = tmp_path / "restored"
++    store.restore(second, restored)
++    restored_mode = stat.S_IMODE(os.stat(restored / "a.txt").st_mode)
++    if os.name == "posix":
++        assert restored_mode == target_mode
++    else:
++        assert (restored_mode & 0o222 == 0) == (target_mode & 0o222 == 0)
++
++
++def test_touch_only_updates_manifest_but_not_diff(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    store, store_root = _new_store(tmp_path)
++    _write(source / "a.txt", b"alpha")
++    first = store.snapshot(source)
++    first_entry = _file_entries(_manifest(store_root, first))["a.txt"]
++    info = os.stat(source / "a.txt")
++    stamp = info.st_mtime_ns + 5_000_000
++    os.utime(source / "a.txt", ns=(stamp, stamp))
++    expected = scan_state(source)
++    second = store.snapshot(source)
++    assert second == expected["id"]
++    assert second != first
++    assert store.diff(first, second) == {
++        "added": [],
++        "removed": [],
++        "modified": [],
++        "type_changed": [],
++    }
++    entry = _file_entries(_manifest(store_root, second))["a.txt"]
++    assert entry["blob"] == first_entry["blob"]
++    assert entry["mtime_ns"] != first_entry["mtime_ns"]
++    assert entry["mtime_ns"] == os.stat(source / "a.txt").st_mtime_ns
++    assert entry["mode"] == first_entry["mode"]
++    assert store.stats()["blobs"] == 1
++
++
++def test_cross_source_same_stat_isolation(tmp_path: Path) -> None:
++    tree_a = tmp_path / "tree-a"
++    tree_b = tmp_path / "tree-b"
++    tree_a.mkdir()
++    tree_b.mkdir()
++    stamp = 1_700_000_000_000_000_000
++    _write(tree_a / "same.bin", b"A" * 256)
++    _write(tree_b / "same.bin", b"B" * 256)
++    for tree in (tree_a, tree_b):
++        os.utime(tree / "same.bin", ns=(stamp, stamp))
++    store, store_root = _new_store(tmp_path)
++    sid_a = store.snapshot(tree_a, label="a")
++    sid_b = store.snapshot(tree_b, label="b")
++    assert sid_a == scan_state(tree_a)["id"]
++    assert sid_b == scan_state(tree_b)["id"]
++    assert sid_a != sid_b
++    entry_a = _file_entries(_manifest(store_root, sid_a))["same.bin"]
++    entry_b = _file_entries(_manifest(store_root, sid_b))["same.bin"]
++    assert entry_a["size"] == entry_b["size"] == 256
++    assert entry_a["mtime_ns"] == entry_b["mtime_ns"] == stamp
++    assert entry_a["blob"] == hashlib.sha256(b"A" * 256).hexdigest()
++    assert entry_b["blob"] == hashlib.sha256(b"B" * 256).hexdigest()
++    assert store.stats()["blobs"] == 2
++    assert store.diff(sid_a, sid_b)["modified"] == ["same.bin"]
++    again_a = store.snapshot(tree_a)
++    assert again_a == sid_a
++    target_a = tmp_path / "restored-a"
++    target_b = tmp_path / "restored-b"
++    store.restore(sid_a, target_a)
++    store.restore(sid_b, target_b)
++    assert (target_a / "same.bin").read_bytes() == b"A" * 256
++    assert (target_b / "same.bin").read_bytes() == b"B" * 256
++
++
++def test_add_delete_rename_and_directory_changes(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    _write(source / "keep.txt", b"keep")
++    _write(source / "gone.txt", b"gone")
++    _write(source / "old-name.txt", b"rename me")
++    _write(source / "dir" / "file.txt", b"one")
++    (source / "empty-dir").mkdir()
++    (source / "old-dir" / "nested").mkdir(parents=True)
++    store, store_root = _new_store(tmp_path)
++    first = store.snapshot(source, label="v1")
++    (source / "gone.txt").unlink()
++    (source / "old-name.txt").rename(source / "new-name.txt")
++    _rewrite(source / "dir" / "file.txt", b"two")
++    _write(source / "added.txt", b"added")
++    _write(source / "new-dir" / "nested" / "deep.txt", b"deep")
++    (source / "empty-dir").rmdir()
++    (source / "empty-2").mkdir()
++    (source / "old-dir" / "nested").rmdir()
++    (source / "old-dir").rmdir()
++    expected = scan_state(source)
++    second = store.snapshot(source, label="v2")
++    assert second == expected["id"]
++    manifest = _manifest(store_root, second)
++    assert manifest["dirs"] == expected["dirs"]
++    assert manifest["entries"] == expected["entries"]
++    expected_diff = diff_maps(
++        tree_maps(*_pair(store_root, first)),
++        tree_maps(expected["dirs"], expected["entries"]),
++    )
++    diff = store.diff(first, second)
++    assert diff == expected_diff
++    assert diff == {
++        "added": ["added.txt", "new-dir/nested/deep.txt", "new-name.txt"],
++        "removed": ["gone.txt", "old-name.txt"],
++        "modified": ["dir/file.txt"],
++        "type_changed": [],
++    }
++
++
++def test_file_directory_transitions_are_add_remove(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    _write(source / "x", b"was a file")
++    _write(source / "y" / "inner.txt", b"inner")
++    store, store_root = _new_store(tmp_path)
++    first = store.snapshot(source)
++    (source / "x").unlink()
++    _write(source / "x" / "inner.txt", b"now inside a directory")
++    (source / "y" / "inner.txt").unlink()
++    (source / "y").rmdir()
++    _write(source / "y", b"now a file")
++    expected = scan_state(source)
++    second = store.snapshot(source)
++    assert second == expected["id"]
++    expected_diff = diff_maps(
++        tree_maps(*_pair(store_root, first)),
++        tree_maps(expected["dirs"], expected["entries"]),
++    )
++    diff = store.diff(first, second)
++    assert diff == expected_diff
++    assert diff == {
++        "added": ["x/inner.txt", "y"],
++        "removed": ["x", "y/inner.txt"],
++        "modified": [],
++        "type_changed": [],
++    }
++
++
++def test_gc_removes_only_unreferenced_objects_and_is_idempotent(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    _write(source / "shared.bin", b"shared")
++    _write(source / "v1-only.bin", b"only in v1")
++    _write(source / "dup-a.bin", b"duplicate")
++    _write(source / "dup-b.bin", b"duplicate")
++    store, store_root = _new_store(tmp_path)
++    first = store.snapshot(source, label="v1")
++    (source / "v1-only.bin").unlink()
++    _write(source / "v2-only.bin", b"only in v2")
++    second = store.snapshot(source, label="v2")
++    assert store.stats()["blobs"] == 4
++    orphan_data = b"orphan object"
++    orphan_blob = hashlib.sha256(orphan_data).hexdigest()
++    (store_root / "objects" / orphan_blob).write_bytes(orphan_data)
++    scratch = store_root / "tmp" / "leftover.tmp"
++    scratch.write_bytes(b"junk")
++    assert store.stats()["blobs"] == 5
++    assert store.delete_snapshot(first) is True
++    report = store.gc()
++    assert report == {
++        "removed_blobs": 2,
++        "freed_bytes": len(b"only in v1") + len(orphan_data),
++        "kept_blobs": 3,
++    }
++    assert store.gc() == {"removed_blobs": 0, "freed_bytes": 0, "kept_blobs": 3}
++    assert not scratch.exists()
++    assert store.verify()["ok"] is True
++    restored = tmp_path / "restored"
++    store.restore(second, restored)
++    assert (restored / "shared.bin").read_bytes() == b"shared"
++    assert (restored / "dup-a.bin").read_bytes() == b"duplicate"
++    assert (restored / "dup-b.bin").read_bytes() == b"duplicate"
++    assert (restored / "v2-only.bin").read_bytes() == b"only in v2"
++    assert not (restored / "v1-only.bin").exists()
++
++
++def test_gc_keeps_objects_shared_with_older_snapshots(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    _write(source / "f1.bin", b"version one")
++    _write(source / "shared.bin", b"shared across all")
++    store, store_root = _new_store(tmp_path)
++    v1 = store.snapshot(source, label="v1")
++    _rewrite(source / "f1.bin", b"version two")
++    v2 = store.snapshot(source, label="v2")
++    _rewrite(source / "f1.bin", b"version three")
++    v3 = store.snapshot(source, label="v3")
++    assert store.delete_snapshot(v2) is True
++    report = store.gc()
++    assert report == {
++        "removed_blobs": 1,
++        "freed_bytes": len(b"version two"),
++        "kept_blobs": 3,
++    }
++    assert store.verify()["ok"] is True
++    for sid, content in ((v1, b"version one"), (v3, b"version three")):
++        target = tmp_path / f"restore-{sid[:8]}"
++        store.restore(sid, target)
++        assert (target / "f1.bin").read_bytes() == content
++        assert (target / "shared.bin").read_bytes() == b"shared across all"
++
++
++@SYMLINKS
++def test_restore_preserves_mode_mtime_dirs_and_symlinks(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    stamp_one = 1_700_000_000_000_000_000
++    stamp_two = 1_700_000_123_000_000_000
++    _write(source / "data.bin", b"payload")
++    os.utime(source / "data.bin", ns=(stamp_one, stamp_one))
++    mode = 0o640 if os.name == "posix" else 0o444
++    os.chmod(source / "data.bin", mode)
++    _write(source / "sub" / "nested.txt", b"nested")
++    os.utime(source / "sub" / "nested.txt", ns=(stamp_two, stamp_two))
++    (source / "empty-dir" / "deeper").mkdir(parents=True)
++    os.symlink("data.bin", source / "link-file")
++    os.symlink("sub", source / "link-dir")
++    os.symlink("missing-target", source / "broken-link")
++    os.symlink("cycle-b", source / "cycle-a")
++    os.symlink("cycle-a", source / "cycle-b")
++    _write(source / "\u6570\u636e \u6587\u4ef6.txt", "\u4f60\u597d".encode("utf-8"))
++    store, store_root = _new_store(tmp_path)
++    sid = store.snapshot(source)
++    manifest = _manifest(store_root, sid)
++    assert sid == scan_state(source)["id"]
++    target = tmp_path / "restored"
++    counts = store.restore(sid, target)
++    assert counts == {"files": 3, "symlinks": 5, "dirs": len(manifest["dirs"])}
++    ok, detail = compare_tree(target, manifest["dirs"], manifest["entries"])
++    assert ok, detail
++    assert os.stat(target / "data.bin").st_mtime_ns == stamp_one
++    assert os.stat(target / "sub" / "nested.txt").st_mtime_ns == stamp_two
++    restored_mode = stat.S_IMODE(os.stat(target / "data.bin").st_mode)
++    if os.name == "posix":
++        assert restored_mode == mode
++    else:
++        assert (restored_mode & 0o222 == 0) == (mode & 0o222 == 0)
++    assert os.readlink(target / "link-file") == "data.bin"
++    assert os.readlink(target / "link-dir") == "sub"
++    assert os.readlink(target / "broken-link") == "missing-target"
++    assert os.readlink(target / "cycle-a") == "cycle-b"
++    assert os.readlink(target / "cycle-b") == "cycle-a"
++    assert (target / "sub" / "nested.txt").read_bytes() == b"nested"
++    assert (target / "empty-dir" / "deeper").is_dir()
++    assert (target / "\u6570\u636e \u6587\u4ef6.txt").read_bytes() == "\u4f60\u597d".encode("utf-8")
++    other = SnapshotStore(tmp_path / "store2")
++    assert other.snapshot(target) == sid
++
++
++def test_verify_detects_corruption_and_gc_cleans_orphans(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    _write(source / "a.txt", b"alpha" * 10)
++    _write(source / "b.txt", b"bravo" * 10)
++    store, store_root = _new_store(tmp_path)
++    sid = store.snapshot(source)
++    manifest = _manifest(store_root, sid)
++    blobs = {entry["path"]: entry["blob"] for entry in manifest["entries"]}
++    assert store.verify() == {"ok": True, "snapshots": 1, "blobs": 2, "problems": []}
++    object_path = store_root / "objects" / blobs["a.txt"]
++    original = object_path.read_bytes()
++    object_path.write_bytes(b"X" + original[1:])
++    broken = store.verify()
++    assert broken["ok"] is False and broken["snapshots"] == 1
++    assert any(blobs["a.txt"] in problem for problem in broken["problems"])
++    object_path.write_bytes(original)
++    assert store.verify()["ok"] is True
++    object_path.unlink()
++    missing = store.verify()
++    assert missing["ok"] is False
++    assert any(blobs["a.txt"] in problem for problem in missing["problems"])
++    with pytest.raises(CorruptStoreError):
++        store.restore(sid, tmp_path / "restore-missing")
++    object_path.write_bytes(original)
++    assert store.verify()["ok"] is True
++    manifest_path = store_root / "snapshots" / f"{sid}.json"
++    original_manifest = manifest_path.read_text(encoding="utf-8")
++    tampered = json.loads(original_manifest)
++    fields = {entry["path"]: entry for entry in tampered["entries"]}
++    fields["a.txt"]["mode"] = 0o600 if fields["a.txt"]["mode"] != 0o600 else 0o644
++    manifest_path.write_text(json.dumps(tampered), encoding="utf-8")
++    assert store.verify()["ok"] is False
++    with pytest.raises(CorruptStoreError):
++        store.diff(sid, sid)
++    with pytest.raises(CorruptStoreError):
++        store.list_snapshots()
++    with pytest.raises(CorruptStoreError):
++        store.stats()
++    with pytest.raises(CorruptStoreError):
++        store.restore(sid, tmp_path / "restore-corrupt")
++    manifest_path.write_text(original_manifest, encoding="utf-8")
++    assert store.verify()["ok"] is True
++    orphan = store_root / "objects" / ("f" * 64)
++    orphan.write_bytes(b"not a real object")
++    unreferenced = b"unreferenced valid bytes"
++    (store_root / "objects" / hashlib.sha256(unreferenced).hexdigest()).write_bytes(unreferenced)
++    assert store.verify()["ok"] is True
++    assert store.stats()["blobs"] == 4
++    report = store.gc()
++    assert report["removed_blobs"] == 2
++    assert report["freed_bytes"] == len(b"not a real object") + len(unreferenced)
++    assert not orphan.exists()
++    assert store.verify()["ok"] is True
++
++
++def test_idempotent_snapshot_preserves_manifest_objects_and_label(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    _write(source / "a.txt", b"alpha")
++    store, store_root = _new_store(tmp_path)
++    first = store.snapshot(source, label="one")
++    manifest_path = store_root / "snapshots" / f"{first}.json"
++    before_text = manifest_path.read_text(encoding="utf-8")
++    before_objects = sorted(os.listdir(store_root / "objects"))
++    second = store.snapshot(source, label="two")
++    assert second == first
++    assert manifest_path.read_text(encoding="utf-8") == before_text
++    assert sorted(os.listdir(store_root / "objects")) == before_objects
++    rows = store.list_snapshots()
++    assert len(rows) == 1
++    assert rows[0]["label"] == "one"
++    assert rows[0]["id"] == first
++    assert store.stats()["snapshots"] == 1
++    assert store.stats()["blobs"] == 1
++
++
++def test_incremental_survives_index_removal_and_reopen(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    _write(source / "a.bin", b"A" * 128)
++    _write(source / "b.bin", b"B" * 128)
++    store_root = tmp_path / "store"
++    store = SnapshotStore(store_root)
++    first = store.snapshot(source)
++    shutil.rmtree(store_root / "index", ignore_errors=True)
++    reopened = SnapshotStore(store_root)
++    _rewrite(source / "a.bin", b"C" * 128)
++    expected = scan_state(source)
++    second = reopened.snapshot(source)
++    assert second == expected["id"]
++    assert second != first
++    assert reopened.diff(first, second)["modified"] == ["a.bin"]
++    entry = _file_entries(_manifest(store_root, second))["a.bin"]
++    assert entry["blob"] == hashlib.sha256(b"C" * 128).hexdigest()
++    target = tmp_path / "restored"
++    reopened.restore(second, target)
++    assert (target / "a.bin").read_bytes() == b"C" * 128
++    assert (target / "b.bin").read_bytes() == b"B" * 128
++    assert reopened.verify()["ok"] is True
++
++
++def test_incremental_snapshot_does_not_reference_deleted_object(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    _write(source / "cached.bin", b"cached content")
++    _write(source / "other.bin", b"other content")
++    store, store_root = _new_store(tmp_path)
++    sid = store.snapshot(source)
++    manifest = _manifest(store_root, sid)
++    blob = _file_entries(manifest)["cached.bin"]["blob"]
++    object_path = store_root / "objects" / blob
++    object_path.unlink()
++    assert store.verify()["ok"] is False
++    try:
++        again = store.snapshot(source)
++    except SnapshotError:
++        # Raising is allowed by the contract; the key invariant is that no
++        # snapshot referring to the missing object may be reported as healthy.
++        assert store.verify()["ok"] is False
++    else:
++        assert again == sid
++        assert object_path.is_file()
++        assert store.verify()["ok"] is True
++        restored = tmp_path / "restored"
++        store.restore(sid, restored)
++        assert (restored / "cached.bin").read_bytes() == b"cached content"
++        assert (restored / "other.bin").read_bytes() == b"other content"
++
++
++def test_restore_rejects_overlap_and_nonempty_target(tmp_path: Path) -> None:
++    source = tmp_path / "source"
++    source.mkdir()
++    _write(source / "a.txt", b"alpha")
++    store, store_root = _new_store(tmp_path)
++    sid = store.snapshot(source)
++    with pytest.raises(RestoreError):
++        store.restore(sid, store_root / "inside")
++    with pytest.raises(RestoreError):
++        store.restore(sid, tmp_path)
++    busy = tmp_path / "busy"
++    busy.mkdir()
++    _write(busy / "keep.txt", b"keep")
++    with pytest.raises(RestoreError):
++        store.restore(sid, busy)
++    with pytest.raises(RestoreError):
++        store.restore(sid, busy / "keep.txt")
++    assert (busy / "keep.txt").read_bytes() == b"keep"
++    with pytest.raises(SnapshotError):
++        store.snapshot("0" * 64)
