@@ -69,7 +69,8 @@ Acceptance 3 要求「附至少一个主流强模型试做结果（输出与判�
 - **隔离强度**：见 §1；harness 子代理没有强制文件系统沙箱，隔离靠提示与独立目录，属如实声明的弱隔离。
 - **时间与硬件**：试做在 Windows（慢 I/O）上开发，未在试做环境跑 5,000 文件 bench；性能判分在 Linux/WSL2 完成（与 Docker 验收同为 Linux/ext4 语义，但非容器内实跑）。
 - **无底层 API 锚点**：DSH harness 不向子代理/任务暴露底层模型 API 的 request id 或精确构建号，无法附 API 调用记录/网关截图；以运行时模型标识、试做目录、时间戳与全部提交/判分文件 SHA-256 作可核验锚点（`evidence/model_trial/provenance.txt`）。
-- **试做者报告与最终交付的差异**：试做完成后，交付仓库只对受保护文件 `tests/test_public.py` 补了一个 import 分组空行（不影响语义/测试）并重建 `manifest.json`；试做提交只含 `strata/**` 与 `tests/test_optimized.py`，与最终 starter 叠加可复现同一判分。
+- **试做者报告与最终交付的差异**：试做完成后，交付仓库对受保护文件 `tests/test_public.py` 补了一个 import 分组空行（不影响语义/测试）并重建 `manifest.json`；试做提交只含 `strata/**` 与 `tests/test_optimized.py`，与最终 starter 叠加可复现同一判分。
+- **原始产物清单**：`prompt.md` 为发送给子代理的 prompt 原文；`report.md` 为试做者自写报告原文；`verifier_result.json` 为隐藏 verifier 的原始 JSON 输出；`verifier_summary.txt` 是从该 JSON 提取的摘要；`submission/trial.diff` 是相对 starter 的完整 diff；完整 CLI stdout 未单独落盘（可用 §5 命令复跑复现）。
 
 ## 5. 复现
 

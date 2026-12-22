@@ -122,7 +122,7 @@ python harbor/tests/verifier/run_verifier.py \
   docker run --rm -v "$PWD/harbor/tests:/tests:ro" strata-23256 bash /tests/test.sh
   # 或按 Harbor 1.4 约定：harbor run --task harbor/task.toml（需本机 Harbor CLI）
   ```
-  本机无 Docker，以上命令**未执行**；等价验证见 `evidence/verifier_reference.json`（Linux/WSL2，同一 `run_verifier.py`）与 `tests/test_package.py::test_harbor_task_definition`（静态核对 Dockerfile/task.toml/test.sh/solve.sh）。
+  本机无 Docker，以上命令**未执行**；等价验证见 `evidence/verifier_reference.json`（Linux/WSL2，同一 `run_verifier.py`）与 `tests/test_package.py::test_harbor_task_definition`（静态核对 Dockerfile/task.toml/test.sh/solve.sh）。若验收方在具备 Docker 的环境复跑，可将 `docker build` 日志、容器内参考解/基线/校准判分日志与镜像 digest 放入 `evidence/container/`；当前**不存在**该目录（本机无 Docker，不伪造容器证据）。
 - **性能环境**：阈值在 Linux/ext4 上校准，容器为 Linux；相对加速比与扩展性比是主判据，绝对上限留 3–5 倍余量（参考解 0.49 s vs 上限 2.5 s 等）。在明显更慢的磁盘/虚拟化环境仍按相对比判定。
 - **依赖与访问**：运行期仅 Python 3.12 标准库；pytest/ruff 仅验收/开发期；无网络、无账号、无凭证、无环境变量；verifier 只读写 `/app`、`/tests`、`/logs/verifier` 与系统临时目录。
 

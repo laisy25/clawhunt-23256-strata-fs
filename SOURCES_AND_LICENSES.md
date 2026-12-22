@@ -55,3 +55,10 @@ python identify.py --check    # 与同级交付整文件去重
 sha256sum -c SHA256SUMS       # 仓库内文件完整性（需在仓库根目录；WSL/Linux）
 python scripts/run_local_check.py --with-baseline --with-calibration   # 重建 evidence/
 ```
+
+## 7. ClawHunt #23256 题面引用与授权落点
+
+- **引用范围**：本任务包的题目设定与 4 条验收标准对应 ClawHunt 平台任务 **#23256**（`[客户代发] B6 Performance Optimization·文件系统·专家·#14243`）的公开题面：标题、`description`（含「需求 / 本单领域 / 每题须含 / 须附 / 权利与合规 / 竞标请提供」）与 `acceptance_criteria` 四条。上述文本于 2026-12-22 通过平台 API `GET /api/v1/problems/23256` 读取，用于对齐题目范围与验收口径；`TASK.md`/`harbor/instruction.md`、`RUBRIC.md`、`BLOCKING_CRITERIA.md`、`README.md` 中的需求表述是对该题面的**改写与展开**，不是原文逐字复制；未使用题面之外的客户材料。
+- **无第三方内容**：除上述平台题面（客户委托内容，按平台订单关系使用）外，题包全部文本、代码、负载、oracle、verifier、Rubric 与证据均为原创；不含任何第三方开源代码、数据集、图片、字体或付费素材。pytest / ruff 仅在验收/开发期以未修改的 PyPI 包形式安装，不随仓库分发。
+- **授权落点**：交付物对委托方按 §4 授权（代码 MIT、文档 CC BY 4.0、合成数据 CC0），覆盖 AI 模型训练/评测/改写加工；平台题面本身的权属与订单使用范围按 ClawHunt 平台规则及客户委托关系处理，本仓库仅将其作为题目需求来源并作改写使用。若客户要求题面完全不引用平台原文，可在 1 轮小改内替换为等价的自撰需求描述（不影响题包/verifier/证据）。
+- **署名**：引用本任务包时请署名 "laisy25, ClawHunt #23256 STRATA task package"（CC BY 4.0 要求）。
